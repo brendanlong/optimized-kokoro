@@ -40,7 +40,6 @@ converter_id() {
     local d=$co/worker/kokoro_worker
     cat "$d/convert.py" "$d/convseq.py" "$d/frame.py" "$d/model.py" | sha256sum | cut -d' ' -f1
 }
-converter_id > "$W/in/models/converter.sha256"
 echo unidic > "$W/in/unidic.dic"
 echo license > "$W/in/unidic.dic.LICENSE"
 imports=(--keys-from "$W/in/keys" --models-from "$W/in/models" --unidic-from "$W/in/unidic.dic")
@@ -63,6 +62,8 @@ run() {
 }
 
 fresh() {
+    # The models to import are this checkout's conversion (t_update_models changes convert.py).
+    converter_id > "$W/in/models/converter.sha256"
     rm -rf "$W/dest" "$S"
     mkdir -p "$W/dest/etc/docker" "$D" "$S"
     echo '{}' > "$W/dest/etc/docker/daemon.json"
