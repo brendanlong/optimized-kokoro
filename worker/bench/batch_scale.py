@@ -1,4 +1,4 @@
-"""How throughput scales with batch size, in process (no socket), compiled as the worker runs.
+"""How throughput scales with batch size, in process (no socket), as the worker runs (eager; --compile to compile).
 
     uv run python bench/batch_scale.py MODELS [--steps equal mixed profile] [--json out.json]
 
@@ -206,11 +206,11 @@ def main():
     # Triton conv1d's int32 offsets can still address; the worker's own budget is its chunk cap.
     ap.add_argument("--frame-budget", type=int, default=75_000)
     ap.add_argument("--reps", type=int, default=3)
-    ap.add_argument("--no-compile", action="store_true")
+    ap.add_argument("--compile", action="store_true")
     ap.add_argument("--json")
     args = ap.parse_args()
 
-    synth = Synth(args.models, compile=not args.no_compile, max_chunk_samples=2**32 - 1, frame_budget=args.frame_budget)
+    synth = Synth(args.models, compile=args.compile, max_chunk_samples=2**32 - 1, frame_budget=args.frame_budget)
     t = time.perf_counter()
     warmup(synth, 8)
     print(f"{torch.cuda.get_device_name()}: warmup {time.perf_counter() - t:.0f} s", flush=True)

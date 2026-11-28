@@ -52,7 +52,9 @@ import students as st  # noqa: E402
 
 synth = Synth(MODELS, device=dev)
 ore = convert.fetch_ore(None)
-ref = kmod.KModel(repo_id="hexgrad/Kokoro-82M").eval()
+kokoro = convert.fetch(None)  # Kokoro at convert.py's pinned revision, as the worker's weights
+with open(os.path.join(kokoro, "config.json"), encoding="utf-8") as f:
+    ref = kmod.KModel(repo_id=convert.REPO_ID, config=json.load(f), model=os.path.join(kokoro, "kokoro-v1_0.pth")).eval()
 st.install(ref, st.load_students(ref, ore["students"]))
 ref = adaln.make_student(ref)
 adaln.load_frame_side(ref, convert._fold_weight_norm(torch.load(ore["frame_side"], weights_only=True)["state"]))

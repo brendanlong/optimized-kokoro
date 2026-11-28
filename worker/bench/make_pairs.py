@@ -1,7 +1,7 @@
 """WAVs for a listening check: each sentence alone, and packed into one decoder row with others and
 a long sentence.
 
-    python bench/make_pairs.py MODELS OUT_DIR [--no-compile]
+    python bench/make_pairs.py MODELS OUT_DIR [--compile]
 """
 
 import argparse
@@ -25,7 +25,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("models")
     ap.add_argument("out")
-    ap.add_argument("--no-compile", action="store_true")
+    ap.add_argument("--compile", action="store_true")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
@@ -42,7 +42,7 @@ def main():
     longest = by_len[-1]
     batch = picks + [longest]
 
-    synth = Synth(args.models, compile=not args.no_compile, frame_budget=10**9)
+    synth = Synth(args.models, compile=args.compile, frame_budget=10**9)
     voice = synth.voice_names.index("af_heart")
     reqs = [Request(ids, synth.style(voice, len(ids)), 100) for _, ids in batch]
     for r in reqs[:2]:  # compile and warm before the real runs

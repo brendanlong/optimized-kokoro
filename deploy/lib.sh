@@ -486,18 +486,25 @@ prune_unidic() {
     done
 }
 
-# Which models this checkout wants: named by the converter's source, which pins the revisions of the
-# weights it fetches. (A change to the files it writes must change convert.py too.)
+# Which conversion this checkout wants: kokoro_worker.convert's converter_id(), the sha256 of the
+# converter (which pins the weights' revisions) and the code that decides what the worker loads, in
+# CONVERTER_FILES' order. The converter writes it to converter.sha256.
+converter_id() {
+    local d=$repo/worker/kokoro_worker
+    cat "$d/convert.py" "$d/convseq.py" "$d/frame.py" "$d/model.py" | sha256sum | cut -d' ' -f1
+}
+
+# The models' directory name: converter_id's first 16 hex digits.
 models_id() {
-    sha256sum "$repo/worker/kokoro_worker/convert.py" | cut -c1-16
+    converter_id | cut -c1-16
 }
 
 # Models, as models/ID/: kept if they're there; otherwise imported from directory $1 if given, or
-# converted by the build user (kokoro_worker.convert downloads pinned revisions). Only the three
-# files the converter writes. Each release's .env names its own (KOKORO_MODELS_DIR), so neither the
+# converted by the build user (kokoro_worker.convert downloads pinned revisions). Only the files the
+# converter writes, and only if its converter.sha256 says it's this checkout's conversion. Each release's .env names its own (KOKORO_MODELS_DIR), so neither the
 # running worker nor a rollback sees new weights.
 ensure_models() {
-    local from=${1:-} files=(config.json model.safetensors voices.safetensors) src rt bt f dest
+    local from=${1:-} files=(config.json model.safetensors voices.safetensors converter.sha256) src rt bt f dest
     dest=$root/models/$(models_id)
     if [ -f "$dest/voices.safetensors" ]; then
         [ -z "$from" ] || echo "keeping the models already in $dest (not importing $from)"
@@ -514,6 +521,8 @@ ensure_models() {
     fi
     make_tmp rt
     for f in "${files[@]}"; do import_file "$src/$f" "$rt/$f"; done
+    [ "$(cat "$rt/converter.sha256")" = "$(converter_id)" ] ||
+        die "${from:-the conversion} isn't this checkout's (converter.sha256 differs): convert again with this checkout's kokoro_worker.convert"
     rm -rf "$dest.new"
     install -d -m 0755 "$root/models" "$dest.new"
     for f in "${files[@]}"; do install -m 0644 "$rt/$f" "$dest.new/$f"; done

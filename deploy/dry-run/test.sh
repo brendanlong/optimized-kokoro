@@ -31,11 +31,16 @@ co=$W/repo
 mkdir -p "$co/deploy" "$co/crates/g2p-ja/tools" "$co/worker/kokoro_worker" "$W/in/models" "$TMPDIR"
 cp -a "$src/deploy/." "$co/deploy/"
 cp -a "$src/crates/g2p-ja/tools/fetch_unidic.sh" "$co/crates/g2p-ja/tools/"
-cp -a "$src/worker/kokoro_worker/convert.py" "$co/worker/kokoro_worker/"
+for f in convert.py convseq.py frame.py model.py; do cp -a "$src/worker/kokoro_worker/$f" "$co/worker/kokoro_worker/"; done
 chmod -R go-w "$co"
 export PATH=$co/deploy/dry-run/bin:$PATH
 echo dry-run-client-key-0123456789 > "$W/in/keys"
 for f in config.json model.safetensors voices.safetensors; do echo "$f" > "$W/in/models/$f"; done
+converter_id() {
+    local d=$co/worker/kokoro_worker
+    cat "$d/convert.py" "$d/convseq.py" "$d/frame.py" "$d/model.py" | sha256sum | cut -d' ' -f1
+}
+converter_id > "$W/in/models/converter.sha256"
 echo unidic > "$W/in/unidic.dic"
 echo license > "$W/in/unidic.dic.LICENSE"
 imports=(--keys-from "$W/in/keys" --models-from "$W/in/models" --unidic-from "$W/in/unidic.dic")
@@ -292,6 +297,17 @@ t_install_worker_settings() {
         expect_rc 1 && expect_out "KOKORO_MAX_CHUNK_SECONDS (25-60)" && expect "built anyway" [ -z "$(releases)" ] || return 1
     done
 }
+# Models converted by another checkout (an old converter.sha256) are refused, not installed as this
+# checkout's.
+t_install_wrong_models() {
+    fresh
+    rm -rf "$W/in/other-models"
+    cp -a "$W/in/models" "$W/in/other-models"
+    echo 0000 > "$W/in/other-models/converter.sha256"
+    run install.sh --keys-from "$W/in/keys" --models-from "$W/in/other-models" --unidic-from "$W/in/unidic.dic"
+    expect_rc 1 && expect_out "isn't this checkout's" &&
+        expect "installed them anyway" not [ -e "$D/models/$(models_id)" ]
+}
 t_install_fails() {
     fresh
     run FAIL_HEALTH=new install.sh "${imports[@]}"
@@ -327,7 +343,7 @@ t_update_twice() {
     expect_rc 0 && check_state && expect "still $before_cur" [ "$(cur)" != "$before_cur" ] && check_order &&
         expect "releases $(releases)" [ "$(wc -w <<< "$(releases)")" = 2 ]
 }
-models_id() { sha256sum "$co/worker/kokoro_worker/convert.py" | cut -c1-16; }
+models_id() { converter_id | cut -c1-16; }
 model_files() { [ -f "$D/models/$1/config.json" ] && [ -f "$D/models/$1/model.safetensors" ] && [ -f "$D/models/$1/voices.safetensors" ]; }
 names_models() { grep -qxF "KOKORO_MODELS_DIR=$2" "$D/releases/$1/.env"; }
 # A new conversion (convert.py changed) goes next to the running release's, which keeps its own

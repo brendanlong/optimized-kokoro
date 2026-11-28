@@ -9,9 +9,11 @@ sandbox, and writes
                         (convseq.py, frame.f0n and frame.Decoder)
     voices.safetensors  one [510, 256] fp32 tensor per voice (Kokoro's)
     config.json         Kokoro's, copied unchanged
-into the output directory, which the worker then mounts read-only. deploy/ names a conversion by
-this file's hash (models_id in deploy/lib.sh), so a change to what it writes, or to how the worker
-loads it, must change this file too (a pinned revision, or this note's date: 2026-11-28).
+    converter.sha256    converter_id(): which conversion this is
+into the output directory, which the worker then mounts read-only. deploy/ names the conversion by
+converter_id() (models_id in deploy/lib.sh computes the same) and refuses imported models whose
+converter.sha256 differs: the hash of this file, which pins the weights' revisions, and of the
+code that decides what the worker loads (CONVERTER_FILES).
 
     uv run python -m kokoro_worker.convert OUT_DIR [--source DIR] [--ore DIR]
 
@@ -24,6 +26,7 @@ train_adv.py, with frame.CONFIG's configuration.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -42,6 +45,18 @@ ORE_FILES = {
     "decoder": "decoder/distilled-front-512.pt",  # fine-tuned behind the distilled front
 }
 VOICE_NAME = re.compile(r"^[a-z0-9_]{1,64}$")
+# What a conversion depends on, in this order; deploy/lib.sh's models_id hashes the same.
+CONVERTER_FILES = ("convert.py", "convseq.py", "frame.py", "model.py")
+
+
+def converter_id() -> str:
+    """sha256 of CONVERTER_FILES' contents, concatenated."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    h = hashlib.sha256()
+    for name in CONVERTER_FILES:
+        with open(os.path.join(here, name), "rb") as f:
+            h.update(f.read())
+    return h.hexdigest()
 
 
 def fetch(source: str | None) -> str:
@@ -152,6 +167,8 @@ def convert(source: str, out: str, ore: dict) -> None:
         raise SystemExit(f"no voices in {voice_dir}")
     save_file(voices, os.path.join(out, "voices.safetensors"))
     shutil.copyfile(config_path, os.path.join(out, "config.json"))
+    with open(os.path.join(out, "converter.sha256"), "w", encoding="ascii") as f:
+        f.write(converter_id() + "\n")
     print(f"wrote {out}: {len(state)} tensors, {len(voices)} voices")
 
 

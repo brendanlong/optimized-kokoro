@@ -154,10 +154,11 @@ class Synth:
         model.load_state_dict(load_file(os.path.join(model_dir, "model.safetensors")), strict=True)
         model = model.eval().requires_grad_(False).to(self.device)
         if self.half:
+            # The harmonic source (its phase sum, and the weights that mix its harmonics) and the
+            # STFT matrices stay fp32: restored and rebuilt, since half() rounds everything.
+            source = {k: v.clone() for k, v in model.decoder.source.state_dict().items()}
             model = model.half()
-            # The harmonic source's phase sum needs fp32, and so do the STFT matrices: rebuilt, since
-            # half() has already rounded them.
-            model.decoder.source.float()
+            model.decoder.source.float().load_state_dict(source)
             model.decoder.stft = kernels.MatmulSTFT(frame.N_FFT, frame.STFT_HOP).to(self.device)
         kernels.apply(model)
         self.model = model
