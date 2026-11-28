@@ -35,11 +35,11 @@ from safetensors.torch import save_file
 REPO_ID = "hexgrad/Kokoro-82M"
 REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 ORE_REPO_ID = "brendanlong/ore-tts"
-ORE_REVISION = "bc05253abcc2889fc84bdcdebcb1e644389dcf38"  # the commit tag v0.1 points to
+ORE_REVISION = "663f06c79a00849bb30d42712735422b91d3649a"  # tag v0.2
 ORE_FILES = {
     "students": "front/lstm-replacements.pt",
     "frame_side": "front/pitch-energy-predictor.pt",
-    "decoder": "decoder/original-front-512.pt",
+    "decoder": "decoder/distilled-front-512.pt",  # fine-tuned behind the distilled front
 }
 VOICE_NAME = re.compile(r"^[a-z0-9_]{1,64}$")
 
