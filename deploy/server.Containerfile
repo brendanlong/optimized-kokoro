@@ -4,8 +4,8 @@
 #
 # Pinned: base images by digest, crates by Cargo.lock. The builder is Debian 12 like the runtime, so
 # the binary needs no newer glibc than it has. .cargo/config.toml builds for x86-64-v3.
-# Dependabot updates the FROM lines. Keep the Rust version and RUST_TOOLCHAIN in
-# .github/workflows/ci.yml the same.
+# Dependabot updates the FROM lines. CI builds with this file's Rust version
+# (.github/rust-toolchain.sh).
 
 FROM docker.io/library/rust:1.97.1-bookworm@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97 AS builder
 WORKDIR /src

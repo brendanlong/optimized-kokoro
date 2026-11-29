@@ -19,9 +19,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # Don't set RUSTFLAGS: it would replace .cargo/config.toml's target-cpu=x86-64-v3.
-  # The toolchain deploy/server.Containerfile builds with; bump them together. Pinned so a new
-  # stable's clippy lints don't fail unrelated PRs.
-  RUST_TOOLCHAIN: 1.97.1
 
 jobs:
   rust-lint:
@@ -32,10 +29,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The toolchain deploy/server.Containerfile builds with, so CI tests what ships. Pinned so a
+      # new stable's clippy lints don't fail unrelated PRs.
       - name: Install Rust
         run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-          rustup default "$RUST_TOOLCHAIN"
+          toolchain=$(.github/rust-toolchain.sh)
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt,clippy
+          rustup default "$toolchain"
       - name: cargo fmt --check
         run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -54,10 +54,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The toolchain deploy/server.Containerfile builds with, so CI tests what ships. Pinned so a
+      # new stable's clippy lints don't fail unrelated PRs.
       - name: Install Rust
         run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
-          rustup default "$RUST_TOOLCHAIN"
+          toolchain=$(.github/rust-toolchain.sh)
+          rustup toolchain install "$toolchain" --profile minimal
+          rustup default "$toolchain"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
