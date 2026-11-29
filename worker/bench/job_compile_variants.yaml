@@ -1,0 +1,14 @@
+# gpuc submit bench/job_compile_variants.yaml --host local   (from worker/). Untracked inputs it expects:
+# bench/bin/base/worker (git archive of the branch to compare, unpacked there).
+name: kokoro-compile-variants
+setup: uv sync --frozen
+command: bash bench/job_compile_variants.sh
+python: .venv/bin/python
+gpus: 1
+env:
+  REQUIRE_CUDA: "1"
+outputs:
+  - path: results
+priority: 30
+estimated_runtime_min: 120
+max_runtime_min: 240
