@@ -321,20 +321,19 @@ fn romaji(words: Vec<Word>, ja_words: &Words) -> String {
     for word in &groups {
         let roma = romaji_word(word);
         let surface = word.surface.as_str();
-        let space;
-        if within(surface, "「『«") || within(&roma, "([") {
+        let space = if within(surface, "「『«") || within(&roma, "([") {
             if let Some(po) = out.last_mut() {
                 po.1 = true;
             }
-            space = false;
+            false
         } else if within(surface, "」』»") || within(&roma, "]).,?!:") {
             if let Some(po) = out.last_mut() {
                 po.1 = false;
             }
-            space = true;
+            true
         } else {
-            space = roma != " ";
-        }
+            roma != " "
+        };
         out.push((roma, space));
     }
     let mut s = String::new();

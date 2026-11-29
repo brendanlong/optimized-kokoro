@@ -94,14 +94,17 @@ impl Nlp {
     /// Tokenizes and tags `text`, as `nlp(text)` does.
     pub fn process<'t>(&self, text: &'t str) -> Vec<Token<'t>> {
         let (raw, scores) = self.scores(text);
-        raw.iter().zip(scores.chunks_exact(TAGS.len())).map(|(t, s)| token(text, t, TAGS[tagger::argmax(s)])).collect()
+        raw.iter()
+            .zip(scores.as_chunks::<{ TAGS.len() }>().0)
+            .map(|(t, s)| token(text, t, TAGS[tagger::argmax(s)]))
+            .collect()
     }
 
     /// Tokens with the tagger's unnormalized scores, `TAGS.len()` per token.
     #[doc(hidden)]
     pub fn tag_scores<'t>(&self, text: &'t str) -> Vec<(Token<'t>, Vec<f32>)> {
         let (raw, scores) = self.scores(text);
-        raw.iter().zip(scores.chunks_exact(TAGS.len())).map(|(t, s)| (token(text, t, ""), s.to_vec())).collect()
+        raw.iter().zip(scores.as_chunks::<{ TAGS.len() }>().0).map(|(t, s)| (token(text, t, ""), s.to_vec())).collect()
     }
 
     /// What the tokenizer's prefix, suffix, infix and URL patterns find on `s`, for testing them
