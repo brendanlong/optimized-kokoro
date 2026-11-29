@@ -1,0 +1,14 @@
+# gpuc submit bench/job_e2e.yaml --host local   (from worker/). Untracked inputs: bench/bin/ref/experiments
+# (brendanlong/kokoro's experiments/{lstm_swap,batch_first,vocos}/*.py) and bench/bin/ref/multilingual-val.jsonl.
+name: kokoro-e2e-reference
+setup: uv sync --frozen
+command: 'mkdir -p results && .venv/bin/python -m kokoro_worker.convert /tmp/e2e-models && .venv/bin/python bench/e2e_reference.py /tmp/e2e-models bench/bin/ref/experiments bench/bin/ref/multilingual-val.jsonl results/e2e.json 3'
+python: .venv/bin/python
+gpus: 1
+env:
+  REQUIRE_CUDA: "1"
+  PYTHONUNBUFFERED: "1"
+outputs:
+  - path: results
+priority: 20
+estimated_runtime_min: 20

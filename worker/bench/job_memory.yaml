@@ -1,0 +1,14 @@
+# gpuc submit bench/job_memory.yaml --host local   (from worker/)
+name: kokoro-memory
+setup: uv sync --frozen
+command: '.venv/bin/python -m kokoro_worker.convert /tmp/memory-models && .venv/bin/python bench/memory.py /tmp/memory-models 2400 8'
+python: .venv/bin/python
+gpus: 1
+env:
+  REQUIRE_CUDA: "1"
+  PYTHONUNBUFFERED: "1"
+  PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+outputs:
+  - path: results
+priority: 20
+estimated_runtime_min: 10

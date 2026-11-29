@@ -1,6 +1,6 @@
 """Why is the first request of each size slow? Times first-time and repeated sizes by stage.
 
-    uv run python bench/first_shape.py MODELS [--n 120] [--no-compile] [--profile] [--reference]
+    uv run python bench/first_shape.py MODELS [--n 120] [--compile] [--profile] [--reference]
 
 After the server's own warmup, for each real sentence of a length not seen yet: one call (first
 time), then the same call twice more (repeated). Each call is split into the text side and the
@@ -67,7 +67,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("models")
     ap.add_argument("--n", type=int, default=120)
-    ap.add_argument("--no-compile", action="store_true")
+    ap.add_argument("--compile", action="store_true")
     ap.add_argument("--profile", action="store_true")
     ap.add_argument("--reference", action="store_true", help="cuDNN and cuFFT, as before kernels.py")
     ap.add_argument("--json")
@@ -78,7 +78,7 @@ def main():
           f"deterministic={torch.backends.cudnn.deterministic}, "
           f"V8_API_DISABLED={os.environ.get('TORCH_CUDNN_V8_API_DISABLED')}", flush=True)
     t = time.monotonic()
-    synth = Synth(args.models, compile=not args.no_compile)
+    synth = Synth(args.models, compile=args.compile)
     if args.reference:
         reference.cudnn(synth)
     synth._durations = timed("text", synth._durations)

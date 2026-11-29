@@ -28,13 +28,18 @@ KOKORO_BUILD_USER=$(id -un)
 D=$FAKE_ROOT
 S=$FAKE_STATE
 co=$W/repo
-mkdir -p "$co/deploy" "$co/crates/g2p-ja/tools" "$W/in/models" "$TMPDIR"
+mkdir -p "$co/deploy" "$co/crates/g2p-ja/tools" "$co/worker/kokoro_worker" "$W/in/models" "$TMPDIR"
 cp -a "$src/deploy/." "$co/deploy/"
 cp -a "$src/crates/g2p-ja/tools/fetch_unidic.sh" "$co/crates/g2p-ja/tools/"
+for f in convert.py convseq.py frame.py model.py; do cp -a "$src/worker/kokoro_worker/$f" "$co/worker/kokoro_worker/"; done
 chmod -R go-w "$co"
 export PATH=$co/deploy/dry-run/bin:$PATH
 echo dry-run-client-key-0123456789 > "$W/in/keys"
 for f in config.json model.safetensors voices.safetensors; do echo "$f" > "$W/in/models/$f"; done
+converter_id() {
+    local d=$co/worker/kokoro_worker
+    cat "$d/convert.py" "$d/convseq.py" "$d/frame.py" "$d/model.py" | sha256sum | cut -d' ' -f1
+}
 echo unidic > "$W/in/unidic.dic"
 echo license > "$W/in/unidic.dic.LICENSE"
 imports=(--keys-from "$W/in/keys" --models-from "$W/in/models" --unidic-from "$W/in/unidic.dic")
@@ -57,6 +62,8 @@ run() {
 }
 
 fresh() {
+    # The models to import are this checkout's conversion (t_update_models changes convert.py).
+    converter_id > "$W/in/models/converter.sha256"
     rm -rf "$W/dest" "$S"
     mkdir -p "$W/dest/etc/docker" "$D" "$S"
     echo '{}' > "$W/dest/etc/docker/daemon.json"
@@ -291,6 +298,17 @@ t_install_worker_settings() {
         expect_rc 1 && expect_out "KOKORO_MAX_CHUNK_SECONDS (25-60)" && expect "built anyway" [ -z "$(releases)" ] || return 1
     done
 }
+# Models converted by another checkout (an old converter.sha256) are refused, not installed as this
+# checkout's.
+t_install_wrong_models() {
+    fresh
+    rm -rf "$W/in/other-models"
+    cp -a "$W/in/models" "$W/in/other-models"
+    echo 0000 > "$W/in/other-models/converter.sha256"
+    run install.sh --keys-from "$W/in/keys" --models-from "$W/in/other-models" --unidic-from "$W/in/unidic.dic"
+    expect_rc 1 && expect_out "isn't this checkout's" &&
+        expect "installed them anyway" not [ -e "$D/models/$(models_id)" ]
+}
 t_install_fails() {
     fresh
     run FAIL_HEALTH=new install.sh "${imports[@]}"
@@ -325,6 +343,44 @@ t_update_twice() {
     run update.sh
     expect_rc 0 && check_state && expect "still $before_cur" [ "$(cur)" != "$before_cur" ] && check_order &&
         expect "releases $(releases)" [ "$(wc -w <<< "$(releases)")" = 2 ]
+}
+models_id() { converter_id | cut -c1-16; }
+model_files() { [ -f "$D/models/$1/config.json" ] && [ -f "$D/models/$1/model.safetensors" ] && [ -f "$D/models/$1/voices.safetensors" ]; }
+names_models() { grep -qxF "KOKORO_MODELS_DIR=$2" "$D/releases/$1/.env"; }
+# A new conversion (convert.py changed) goes next to the running release's, which keeps its own
+# until no kept release names it. (The new one is put in place here: the dry run can't convert.)
+t_update_models() {
+    installed || return 1
+    local old new
+    old=$(models_id)
+    expect "installed into models/$old" model_files "$old" && expect "release names $old" names_models "$before_cur" "$old" ||
+        return 1
+    chmod u+w "$co/worker/kokoro_worker/convert.py"
+    echo "# a new pin" >> "$co/worker/kokoro_worker/convert.py"
+    new=$(models_id)
+    mkdir -p "$D/models/$new"
+    cp "$D/models/$old/"* "$D/models/$new/"
+    run update.sh
+    expect_rc 0 && check_updated && expect "new release names $new" names_models "$(cur)" "$new" &&
+        expect "previous release's models kept" model_files "$old" || return 1
+    run update.sh
+    expect_rc 0 && expect "unnamed models pruned" not [ -e "$D/models/$old" ] && expect "kept $new" model_files "$new"
+}
+# Models from before IDs (directly in models/, a release without KOKORO_MODELS_DIR) stay until no
+# kept release lacks it.
+t_update_models_legacy() {
+    installed || return 1
+    local id
+    id=$(models_id)
+    cp "$D/models/$id/"* "$D/models/"
+    sed -i '/^KOKORO_MODELS_DIR=/d' "$D/releases/$before_cur/.env"
+    # shellcheck disable=SC2016 # the release's compose.yaml from before IDs, ${...} literal
+    sed -i 's|/models/${KOKORO_MODELS_DIR:?}"|/models"|' "$D/releases/$before_cur/compose.yaml"
+    run update.sh
+    expect_rc 0 && check_updated && expect "legacy models kept for $before_cur" [ -f "$D/models/model.safetensors" ] || return 1
+    run update.sh
+    expect_rc 0 && expect "legacy models pruned" not [ -e "$D/models/model.safetensors" ] &&
+        expect "kept $id" model_files "$id"
 }
 t_update_tunnel() {
     installed cloudflared || return 1
