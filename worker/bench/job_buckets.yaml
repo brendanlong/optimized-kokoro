@@ -1,0 +1,14 @@
+# gpuc submit bench/job_buckets.yaml --host local   (from worker/). Untracked inputs it expects:
+# bench/bin/base/worker (git archive of the branch to compare, unpacked there).
+name: kokoro-buckets
+setup: uv sync --frozen
+command: bash bench/job_buckets.sh
+python: .venv/bin/python
+gpus: 1
+env:
+  REQUIRE_CUDA: "1"
+outputs:
+  - path: results
+priority: 15
+estimated_runtime_min: 90
+max_runtime_min: 240

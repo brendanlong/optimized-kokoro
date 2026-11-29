@@ -208,8 +208,8 @@ def accept_loop(listener: socket.socket, synth, max_batch: int, frame_timeout: f
 
 
 def warmup(synth, max_batch: int) -> None:
-    """Warm up before accepting connections: compile (with --compile), and compile the Triton
-    conv1d's variants and tune its tiles, for batch 1 and for batches."""
+    """Warm up before accepting connections: compile (with --compile), and let cuDNN plan some of
+    the padded shapes, for batch 1 and for batches."""
     from .model import Request
 
     ids = sorted(synth.vocab_ids)

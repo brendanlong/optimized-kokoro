@@ -15,8 +15,8 @@ Distilled from Kokoro (brendanlong/kokoro, experiments/batch_first and experimen
   harmonic of F0 up to 11.5 kHz. Its inputs are Kokoro's decoder inputs and the STFTs of both
   sources; each norm is conditioned on the style and the frame's F0 and N.
 
-Convolutions with weights shared across channels go through kernels.py's Triton conv1d; the
-depthwise ones are sums of shifted copies (convseq.DepthwiseConv1d); the STFTs are matmuls.
+Convolutions are cuDNN's, on batches padded to a few lengths (model.padded_length); the depthwise
+ones are sums of shifted copies (convseq.DepthwiseConv1d); the STFTs are matmuls (kernels.py).
 """
 
 import math

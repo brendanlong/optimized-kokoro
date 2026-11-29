@@ -12,9 +12,9 @@ Vocos-style decoder in place of Kokoro's. convert.py installs the distilled weig
 - Frame side: the batch's sentences are padded to the longest and masked; everything there is
   local, so each sentence's audio is what it would be alone, apart from its last few
   milliseconds (frame.Decoder). `max_batch=1` in the server turns batching off.
-- Convolutions and the STFT run through kernels.py (a Triton conv1d, matmul transposed convs and
-  STFT) instead of cuDNN and cuFFT, which build a plan per shape: any length, first time or not,
-  costs the same.
+- Batches are padded to one of a few lengths (padded_length), text and frames alike, so cuDNN, which
+  builds an execution plan the first time it sees a shape, sees few shapes; padding is masked
+  everywhere. Transposed convolutions and the STFTs are matmuls (kernels.py), which need no plans.
 - torch.compile is optional (`compile`, the server's --compile): on the 3060 Ti it gives ~1.8x the
   throughput under load and half the latency, but takes minutes to start; eager starts in seconds
   and is already ~2.6x the old compiled worker. The local deployment runs eager.
@@ -23,6 +23,7 @@ Vocos-style decoder in place of Kokoro's. convert.py installs the distilled weig
 import importlib.util
 import json
 import logging
+import math
 import re
 import os
 import sys
@@ -110,6 +111,15 @@ def _fresh(fn, tag: str):
     name = getattr(fn, "__name__", type(fn).__name__)
     call.__code__ = call.__code__.replace(co_name=f"{tag}_{name}")
     return call
+
+
+def padded_length(n: int, cap: int | None = None) -> int:
+    """The length a batch whose longest item is n gets padded to: 16, then up by 20% at a time, so
+    padding wastes at most a fifth and there are few distinct shapes (about 20 up to 2,400)."""
+    b = 16
+    while b < n:
+        b = math.ceil(b * 1.2)
+    return min(b, cap) if cap else b
 
 
 @dataclass
@@ -250,7 +260,7 @@ class Synth:
         dev = self.device
         n = len(requests)
         lengths = torch.tensor([len(r.ids) + 2 for r in requests])
-        width = int(lengths.max())
+        width = padded_length(int(lengths.max()), cap=self.max_phonemes + 2)
         ids = torch.zeros(n, width, dtype=torch.long)
         for i, r in enumerate(requests):
             ids[i, 1 : len(r.ids) + 1] = torch.tensor(r.ids)
@@ -311,7 +321,7 @@ class Synth:
     def _decode(self, idx, frames, durations, cum, d_t, t_en, ref) -> list[Result]:
         dev = self.device
         sel = torch.tensor(idx, device=dev)
-        width = max(frames)
+        width = padded_length(max(frames))
         positions = torch.arange(width, device=dev).expand(len(idx), -1).contiguous()
         # token spoken at each frame; T (the zero column) past an item's end
         token = torch.searchsorted(cum[sel], positions, right=True)
