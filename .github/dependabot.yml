@@ -72,7 +72,7 @@ updates:
     ignore:
       - dependency-name: 'nvidia/cuda'
         update-types: ['version-update:semver-major']
-      - dependency-name: 'node'
+      - dependency-name: 'library/node'
         update-types: ['version-update:semver-major']
     groups:
       docker:

@@ -287,7 +287,7 @@ async fn read_result<R: AsyncRead + Unpin>(
     }
     let mut raw = vec![0; 2 * n];
     reader.read_exact(&mut raw).await?;
-    let durations: Vec<u16> = raw.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    let durations: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).collect();
     let max_duration = e.speed.max_duration();
     if durations.iter().any(|&d| d == 0 || d > max_duration) {
         return violation(format!("slot {slot}: a duration of 0 or over {max_duration}"));
@@ -306,7 +306,7 @@ async fn read_result<R: AsyncRead + Unpin>(
     while left > 0 {
         let take = left.min(buf.len());
         reader.read_exact(&mut buf[..take]).await?;
-        pcm.extend(buf[..take].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
+        pcm.extend(buf[..take].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)));
         left -= take;
     }
     Ok(WorkerFrame::Result { slot, durations, pcm })
