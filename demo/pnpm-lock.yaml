@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@mediabunny/aac-encoder':
-        specifier: ^1.66.2
-        version: 1.66.2(mediabunny@1.66.2)
+        specifier: ^1.66.4
+        version: 1.66.4(mediabunny@1.66.4)
       mediabunny:
-        specifier: ^1.66.2
-        version: 1.66.2
+        specifier: ^1.66.4
+        version: 1.66.4
     devDependencies:
       esbuild:
         specifier: ^0.28.2
@@ -180,8 +180,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@mediabunny/aac-encoder@1.66.2':
-    resolution: {integrity: sha512-4OLUxYFkUAF3Q1/1mhZ/uBUTU6dLw9y0Cw9Ln9+jGGtrIN6vDjrYm+DAu18hlp5EMOTPjwdbsxWKs2RKO86Y4g==}
+  '@mediabunny/aac-encoder@1.66.4':
+    resolution: {integrity: sha512-OlP9dwlc3me0/fTBwnjvZqOgKTrpbgiMzMQgU2a8zAFDYaJJmwYx+FRalHc+iQdIpssv+w3+2TWChaqBymfW9w==}
     peerDependencies:
       mediabunny: ^1.0.0
 
@@ -316,8 +316,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  mediabunny@1.66.2:
-    resolution: {integrity: sha512-NTzRrBhAyRVi8qpJ9AH6XPyxiDVkfugxYY+gu3Z5zi+Nw2R/7nTAnXJEt2Ucy8wTIve1/UYGnCFf50x2LpvMDQ==}
+  mediabunny@1.66.4:
+    resolution: {integrity: sha512-VIPwwaVpY5mUnf9mAOJlBii4P1nHK05X8//veRjJrddn514BSOuYaMrUy1UReLMVVsm85id6eMu0z5K71Kkf+g==}
 
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
@@ -404,9 +404,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@mediabunny/aac-encoder@1.66.2(mediabunny@1.66.2)':
+  '@mediabunny/aac-encoder@1.66.4(mediabunny@1.66.4)':
     dependencies:
-      mediabunny: 1.66.2
+      mediabunny: 1.66.4
 
   '@types/dom-mediacapture-transform@0.1.12':
     dependencies:
@@ -503,7 +503,7 @@ snapshots:
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
 
-  mediabunny@1.66.2:
+  mediabunny@1.66.4:
     dependencies:
       '@types/dom-mediacapture-transform': 0.1.12
       '@types/dom-webcodecs': 0.1.13
