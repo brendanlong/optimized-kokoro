@@ -22,3 +22,5 @@ fi
 # so dump.py points it at a copy of the same data with a shorter path.
 rm -rf ../espeak-ng-data
 cp -r "$(.venv/bin/python -I -c 'import espeakng_loader; print(espeakng_loader.get_data_path())')" ../espeak-ng-data
+# The port's English rules have a rule 1.52 lacks (crates/espeak-ng/NOTICE); C reads the same ones.
+cp ../../../crates/espeak-ng/espeak-ng-data/en_dict ../espeak-ng-data/en_dict
