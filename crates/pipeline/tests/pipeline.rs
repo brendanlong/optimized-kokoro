@@ -117,6 +117,8 @@ fn words_starting_with_qw_start_with_kw() {
         let ps = phonemize(word);
         assert!(ps.starts_with("kw"), "{word}: {ps}");
     }
+    let queue = phonemize("queue");
+    assert!(!queue.starts_with("kw"), "queue: {queue}");
 }
 
 #[test]
