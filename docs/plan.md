@@ -71,7 +71,7 @@ Rejected alternatives (measured in session decf45d1):
 
 ### espeak: port the engine, keep its rules
 
-**Decided (Brendan, 2026-11-02):** port espeak-ng 1.52's text-to-phoneme engine to Rust ourselves, function by function, and use espeak's per-language rule and dictionary files unchanged. English is the goal; other languages should work too, without anyone rewriting rules per language.
+**Decided (Brendan, 2026-11-02):** port espeak-ng 1.52's text-to-phoneme engine to Rust ourselves, function by function, and use espeak's per-language rule and dictionary files unchanged. English is the goal; other languages should work too, without anyone rewriting rules per language. (2026-12-06: English's rules have one added rule, for words starting with "qw"; see `docs/divergences.md`.)
 
 Why: an early 25-sentence check suggested espeak-ng-rs was usable, but on the 191k-case harness it matched C espeak on only 44–68% of sentences for es/fr/it/pt/hi/ko/ar, and on 84% of the unknown English words misaki sends it (PR #6). Parts of it, like the clause splitter, reinvent the C code instead of porting it, so fixing it would have a long tail. espeak's per-language data is small (Spanish is 12 KB of rules plus exceptions; English 265 KB). The complexity is in one shared engine (dictionary/rule matching, word translation, numbers, per-language options, clause reading, phoneme lists). The synthesis half isn't needed. A faithful engine port gets every espeak language from its unchanged data, and every function can be checked against C.
 

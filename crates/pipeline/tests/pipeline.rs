@@ -110,6 +110,17 @@ fn links_are_read_as_written() {
     assert_eq!(phonemize("Pour [water](/ˈwɔ.t̬əɹ/)."), "pˈɔɹ wˈɔTəɹ.");
 }
 
+/// espeak reads them with the rule our en_dict adds, not as the letter Q and a word.
+#[test]
+fn words_starting_with_qw_start_with_kw() {
+    for word in ["Qwen", "qwest", "Qwikster"] {
+        let ps = phonemize(word);
+        assert!(ps.starts_with("kw"), "{word}: {ps}");
+    }
+    let queue = phonemize("queue");
+    assert!(!queue.starts_with("kw"), "queue: {queue}");
+}
+
 #[test]
 fn cyrillic_uses_russian() {
     assert!(phonemize("Привет").contains(&espeak("ru", "Привет")));

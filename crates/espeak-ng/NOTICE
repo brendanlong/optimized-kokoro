@@ -25,9 +25,9 @@ COPYING.UCD has the Unicode terms for that data.
 Data (espeak-ng-data/)
 ----------------------
 
-These are eSpeak NG 1.52 data files, unmodified, as bundled in the
-espeakng-loader 0.2.4 Python package. Their sources are in the eSpeak NG
-1.52.0 source release
+These are eSpeak NG 1.52 data files, as bundled in the espeakng-loader 0.2.4
+Python package, unmodified except en_dict (below). Their sources are in the
+eSpeak NG 1.52.0 source release
 (https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz,
 sha256 bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23):
 
@@ -43,4 +43,15 @@ sha256 bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23):
 Recompiling the dictionaries from that release (with
 reference/espeak-ng-oracle's build of the library) reproduces every shipped
 *_dict byte for byte, except ko_dict, whose rule groups come out in a
-different order with the same contents. phontab and phonindex were not rebuilt.
+different order with the same contents, and en_dict, which needs the rule
+below. phontab and phonindex were not rebuilt.
+
+en_dict is compiled from 1.52.0's English sources with one rule added to
+dictsource/en_rules, after `qu kw` in `.group q`, so that words starting with
+"qw" (Qwen, Qwest) are read with /kw/ instead of the letter name Q:
+
+         _) qw (A      kw
+
+The rule is proposed upstream in espeak-ng/espeak-ng#2738. To rebuild: add it
+to the 1.52.0 release's en_rules and build the `data` target with CMake; without
+it, that build reproduces 1.52's en_dict byte for byte.

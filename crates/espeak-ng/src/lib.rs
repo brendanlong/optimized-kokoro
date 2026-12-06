@@ -45,8 +45,9 @@ pub use data::{Error, EspeakData, Result, VoiceInfo};
 pub use engine::Espeak;
 pub use tr_languages::alphabet_languages;
 
-/// The espeak-ng 1.52 data the reference pipeline reads (bundled with espeakng-loader 0.2.4), cut
-/// down to the phoneme tables, the voice files and the dictionaries misaki and kokoro use.
+/// The espeak-ng 1.52 data bundled with espeakng-loader 0.2.4, cut down to the phoneme tables, the
+/// voice files and the dictionaries misaki and kokoro use, with English's rebuilt with one rule more
+/// (`NOTICE`).
 pub fn default_data_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("espeak-ng-data")
 }

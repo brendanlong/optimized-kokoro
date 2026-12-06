@@ -26,7 +26,7 @@ python3 text_cases.py fixtures/text_cases.jsonl   # hand-written cases; dump_tex
 .cache/kfa/.venv/bin/python -I gen_text_tables.py ../crates/text/src/tables.rs
 ```
 
-Differences from the deployed image: espeak reads the same espeak-ng 1.52 data (bundled with espeakng-loader), from a copy at a shorter path (see `setup.sh`).
+Differences from the deployed image: espeak reads the same espeak-ng 1.52 data (bundled with espeakng-loader) from a copy at a shorter path, with the port's `en_dict` in place of 1.52's, so that C and the port read the same English rules (`setup.sh`; the added rule is in `crates/espeak-ng/NOTICE`).
 
 `crates/spacy-en` has its own recorder for spaCy alone, which covers far more text per second than `dump.py`. Its parity test reads `out/spacy-en/*.jsonl`:
 
