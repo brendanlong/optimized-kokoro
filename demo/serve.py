@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 PROXIED = {("GET", "/v1/audio/voices"), ("POST", "/v1/audio/speech")}
 MAX_BODY = 64 * 1024
+# What kokoro-server sends: JSON for voices and errors, raw PCM for speech.
+UPSTREAM_CONTENT_TYPES = {"application/json", "audio/pcm"}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -72,8 +74,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             upstream.close()
             self.send_error(502)
             return
+        content_type = response.getheader("Content-Type", "")
         self.send_response(response.status)
-        self.send_header("Content-Type", response.getheader("Content-Type", "application/octet-stream"))
+        self.send_header(
+            "Content-Type", content_type if content_type in UPSTREAM_CONTENT_TYPES else "application/octet-stream"
+        )
         self.send_header("Transfer-Encoding", "chunked")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
