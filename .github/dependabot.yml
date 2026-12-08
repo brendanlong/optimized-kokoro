@@ -59,10 +59,10 @@ updates:
   # Base images in the Containerfiles' FROM lines (tag and digest). CI builds with the Rust version
   # in deploy/server.Containerfile, so a new Rust image is tested as it ships. Majors that need a
   # deliberate choice are bumped by hand:
-  # - nvidia/cuda: the base image refuses to start on a host driver older than its CUDA version,
-  #   and the worker's torch brings its own CUDA, so a newer base image gains nothing.
-  # - node: we move to the next LTS (even-numbered) major by hand; odd majors go out of support
-  #   within months.
+  # - nvidia/cuda: the worker's torch brings its own CUDA, so a newer base image gains nothing, and
+  #   its NVIDIA_REQUIRE_CUDA can ask for a newer host driver than deploy requires.
+  # - library/node (Dependabot names an image by its FROM path minus docker.io, so plain 'node'
+  #   never matches): we choose the next LTS major by hand.
   - package-ecosystem: 'docker'
     directories: ['/deploy', '/demo', '/worker']
     schedule:
@@ -72,7 +72,7 @@ updates:
     ignore:
       - dependency-name: 'nvidia/cuda'
         update-types: ['version-update:semver-major']
-      - dependency-name: 'node'
+      - dependency-name: 'library/node'
         update-types: ['version-update:semver-major']
     groups:
       docker:
