@@ -72,7 +72,11 @@ deny = [
     { crate = "kokoro-espeak", wrappers = ["kokoro-pipeline"] },
     { crate = "kokoro-pipeline", wrappers = ["kokoro-server"] },
 ]
-skip = []
+skip = [
+    # serde_derive 1.0.228 still uses syn 2; 1.0.229 (yanked) moved to syn 3. Remove with the
+    # serde_json ignores above, once serde 1.0.230 is past cooldown (2026-12-14).
+    { crate = "syn@2.0.119", reason = "serde 1.0.229 yanked; 1.0.230 in cooldown until 2026-12-14" },
+]
 
 [sources]
 unknown-registry = "deny"
