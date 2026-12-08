@@ -194,8 +194,9 @@ fn is_length_limit(e: &(dyn std::error::Error + 'static)) -> bool {
     e.is::<http_body_util::LengthLimitError>() || e.source().is_some_and(is_length_limit)
 }
 
-/// Reads the body, refusing one over the size limit or slower than the body timeout.
-async fn read_body<B>(config: &Config, body: B) -> Result<Bytes, Response<Body>>
+/// Reads the body, refusing one over the size limit or slower than the body timeout. The refusal
+/// is boxed to keep the `Result` small (clippy's `result_large_err`).
+async fn read_body<B>(config: &Config, body: B) -> Result<Bytes, Box<Response<Body>>>
 where
     B: hyper::body::Body<Data = Bytes>,
     B::Error: Into<BoxError>,
@@ -203,19 +204,19 @@ where
     let limit = config.body_limit();
     let read = async { Limited::new(body, limit).collect().await.map(|collected| collected.to_bytes()) };
     match tokio::time::timeout(std::time::Duration::from_millis(config.request_body_timeout_ms), read).await {
-        Err(_) => Err(error(
+        Err(_) => Err(Box::new(error(
             StatusCode::REQUEST_TIMEOUT,
             "timeout",
             "invalid_request_error",
             "The request body took too long to arrive",
-        )),
-        Ok(Err(e)) if is_length_limit(&*e) => Err(error(
+        ))),
+        Ok(Err(e)) if is_length_limit(&*e) => Err(Box::new(error(
             StatusCode::PAYLOAD_TOO_LARGE,
             "too_large",
             "invalid_request_error",
             format!("request body exceeds {limit} bytes"),
-        )),
-        Ok(Err(e)) => Err(invalid(format!("reading the request body: {e}"))),
+        ))),
+        Ok(Err(e)) => Err(Box::new(invalid(format!("reading the request body: {e}")))),
         Ok(Ok(bytes)) => Ok(bytes),
     }
 }
@@ -244,7 +245,7 @@ where
 {
     let body = match read_body(&state.config, body).await {
         Ok(body) => body,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let request: SpeechRequest = match serde_json::from_slice(&body) {
         Ok(request) => request,
