@@ -110,7 +110,7 @@ impl<'a> SafeTensors<'a> {
         let bytes = self.data.get(start..end).unwrap_or_else(|| panic!("{name}: data {start}..{end} out of bounds"));
         let elements = shape.iter().try_fold(1usize, |n, &d| n.checked_mul(d));
         assert_eq!(elements.and_then(|n| n.checked_mul(4)), Some(bytes.len()), "{name}: data size");
-        let values: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+        let values: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         assert!(values.iter().all(|v| v.is_finite()), "{name}: a weight isn't finite");
         values
     }
@@ -199,7 +199,7 @@ impl Activation {
     fn apply(&self, pre: &[f32], out: &mut [f32]) {
         let width = self.g.len();
         for (y, z) in out.chunks_exact_mut(width).zip(pre.chunks_exact(width * PIECES)) {
-            for ((y, z), b) in y.iter_mut().zip(z.chunks_exact(PIECES)).zip(self.b.chunks_exact(PIECES)) {
+            for ((y, z), b) in y.iter_mut().zip(z.as_chunks::<PIECES>().0).zip(self.b.as_chunks::<PIECES>().0) {
                 *y = (z[0] + b[0]).max(z[1] + b[1]).max(z[2] + b[2]);
             }
             layer_norm(y, &self.g, &self.beta);
