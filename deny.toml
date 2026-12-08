@@ -19,7 +19,13 @@ version = 2
 yanked = "deny"
 unmaintained = "all"
 unsound = "all"
-ignore = []
+ignore = [
+    # serde_json RawValue validation bypass. Not reachable: no crate in the graph enables
+    # serde_json's `raw_value` feature, so `RawValue` isn't compiled in. The fix (1.0.157,
+    # published 2026-12-07) is inside our 7-day cooldown; remove this entry and
+    # `cargo update -p serde_json` on or after 2026-12-14.
+    { id = "RUSTSEC-2026-0649", reason = "raw_value feature not enabled; fix in cooldown until 2026-12-14" },
+]
 
 [licenses]
 version = 2
