@@ -42,12 +42,15 @@ take_lock() {
     flock -n 9 || die "another install.sh, update.sh or keys.sh is running"
 }
 
-# nvproxy supports exact driver versions only.
+# The worker's torch is built for CUDA 13, which needs driver 580 or newer; nvproxy supports exact
+# driver versions only.
 check_driver() {
     local driver supported
     command -v nvidia-smi > /dev/null || die "nvidia-smi isn't installed (the NVIDIA driver is required)"
     driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader) || die "nvidia-smi failed"
     driver=${driver%%$'\n'*}
+    [ "${driver%%.*}" -ge 580 ] 2> /dev/null ||
+        die "NVIDIA driver $driver is too old: the worker's torch is built for CUDA 13, which needs driver 580 or newer"
     supported=$(runsc nvproxy list-supported-drivers) || die "runsc nvproxy list-supported-drivers failed; is runsc too old?"
     grep -qxF "$driver" <<< "$supported" ||
         die "this runsc ($(runsc --version | sed -n 1p)) doesn't support NVIDIA driver $driver; see runsc nvproxy list-supported-drivers"
