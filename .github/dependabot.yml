@@ -61,8 +61,8 @@ updates:
   # deliberate choice are bumped by hand:
   # - nvidia/cuda: the base image refuses to start on a host driver older than its CUDA version,
   #   and the worker's torch brings its own CUDA, so a newer base image gains nothing.
-  # - node: we move to the next LTS (even-numbered) major by hand; odd majors go out of support
-  #   within months.
+  # - library/node (Dependabot's name for the official image, so a plain 'node' never matches): we
+  #   move to the next LTS major by hand; odd majors go out of support within months.
   - package-ecosystem: 'docker'
     directories: ['/deploy', '/demo', '/worker']
     schedule:
@@ -72,7 +72,7 @@ updates:
     ignore:
       - dependency-name: 'nvidia/cuda'
         update-types: ['version-update:semver-major']
-      - dependency-name: 'node'
+      - dependency-name: 'library/node'
         update-types: ['version-update:semver-major']
     groups:
       docker:
