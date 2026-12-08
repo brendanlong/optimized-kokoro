@@ -3,7 +3,7 @@
 //! `cargo test --release -p kokoro-pipeline --test scaling -- --nocapture`.
 
 use kokoro_pipeline::{Lang, Pipeline};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 type Shape = (&'static str, Box<dyn Fn(usize) -> String>);
@@ -24,29 +24,43 @@ fn time(pipeline: &Pipeline, text: &str) -> Duration {
     start.elapsed()
 }
 
-/// Times `make(n)` and `make(4n)`, growing `n` until the small input is long enough that both are
-/// past the chunk limit, where a sentence is phonemized a second time to cut it at clauses, and
-/// takes 10 ms. Below that, a scheduler stall of a few milliseconds on a shared CI runner can be
-/// most of a measurement. Some inputs also cost a constant factor more per byte past a few KB
-/// (one long word: 2× here between 2 and 4 KB, 3× on CI), and the small input must be past that
-/// step too, or the step looks like superlinear growth.
+/// Holds the CPU for one timing test at a time: tests timed side by side share caches and memory
+/// bandwidth, which slows the bigger input more and pushes a linear ratio toward the limit.
+fn alone() -> MutexGuard<'static, ()> {
+    static TIMING: Mutex<()> = Mutex::new(());
+    TIMING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Times `make(n)` and `make(4n)`. `n` grows until the small input is past the chunk limit (1500
+/// bytes, where a sentence is phonemized a second time to cut it at clauses) and takes 10 ms, so a
+/// scheduler stall of a few milliseconds can't be most of a measurement, or until it reaches
+/// 64 KB. Some inputs also cost a constant factor more per byte past a few KB (one long word: 2×
+/// here between 2 and 3 KB, more on CI), and 10 ms puts the small input past that step too.
 fn check(pipeline: &Pipeline, name: &str, make: impl Fn(usize) -> String) -> Option<String> {
     let fastest = |text: &str| (0..3).map(|_| time(pipeline, text)).min().unwrap();
     let mut n = 16;
-    while n < 1 << 16 {
+    let (small_text, mut small) = loop {
         let text = make(n);
-        if text.len() >= 1500 && fastest(&text) >= Duration::from_millis(10) {
-            break;
+        if text.len() >= 1500 {
+            let took = fastest(&text);
+            if took >= Duration::from_millis(10) || text.len() >= 64 * 1024 {
+                break (text, took);
+            }
         }
         n *= 2;
-    }
+    };
     // The fastest of several runs of each, taken in turn, so a slow spell on a shared machine slows
-    // both sizes, not only the one it falls on.
-    let (small_text, big_text) = (make(n), make(4 * n));
-    let (mut small, mut big) = (Duration::MAX, Duration::MAX);
-    for _ in 0..5 {
-        small = small.min(time(pipeline, &small_text));
+    // both sizes, not only the one it falls on. Stopping early only ever passes a shape.
+    let big_text = make(4 * n);
+    let mut big = Duration::MAX;
+    for round in 0..5 {
+        if round > 0 {
+            small = small.min(time(pipeline, &small_text));
+        }
         big = big.min(time(pipeline, &big_text));
+        if round >= 1 && big.as_secs_f64() < 6.0 * small.as_secs_f64() {
+            break;
+        }
     }
     let ratio = big.as_secs_f64() / small.as_secs_f64();
     let bytes = small_text.len();
@@ -57,6 +71,7 @@ fn check(pipeline: &Pipeline, name: &str, make: impl Fn(usize) -> String) -> Opt
 #[test]
 #[cfg_attr(debug_assertions, ignore = "timing test; run with --release")]
 fn grows_linearly() {
+    let _alone = alone();
     pipeline();
     let shapes: Vec<Shape> = vec![
         ("sentences", Box::new(|n| "The cat sat on the mat. ".repeat(n))),
@@ -115,6 +130,7 @@ fn grows_linearly() {
 #[test]
 #[cfg_attr(debug_assertions, ignore = "timing test; run with --release")]
 fn accented_letters_take_time_like_prose() {
+    let _alone = alone();
     let prose = "The quick brown fox jumps over the lazy dog, and then it runs away. ".repeat(150);
     for (lang, text) in [
         (Lang::AmericanEnglish, "ı".repeat(10_000)),
@@ -135,6 +151,7 @@ fn accented_letters_take_time_like_prose() {
 #[test]
 #[cfg_attr(debug_assertions, ignore = "timing test; run with --release")]
 fn chinese_grows_linearly() {
+    let _alone = alone();
     chinese();
     let shapes: Vec<Shape> = vec![
         ("sentences", Box::new(|n| "我们今天去北京。".repeat(n))),
@@ -159,6 +176,7 @@ fn chinese_grows_linearly() {
 #[test]
 #[cfg_attr(debug_assertions, ignore = "timing test; run with --release")]
 fn espeak_languages_grow_linearly() {
+    let _alone = alone();
     let mut slow = Vec::new();
     for (lang, word, sentence) in [
         (Lang::Spanish, "palabra", "El gato está en la casa. "),

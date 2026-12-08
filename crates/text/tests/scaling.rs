@@ -49,12 +49,12 @@ fn timed(f: impl Fn()) -> Duration {
     start.elapsed()
 }
 
-/// Linear growth makes `b` 4× `a`, quadratic 16×. The ratio is only trusted once `b` takes 20 ms:
-/// most passes take about 1 ms per 100 KB, so a stall of a few milliseconds on a shared CI runner
-/// can make a linear pass look 8× slower. A pass that is quadratic over its whole input takes far
-/// longer than 20 ms at 100 KB, and the per-100 KB budget catches anything else that's too slow.
+/// Linear growth makes `b` 4× `a`, quadratic 16×. The ratio is only trusted once `b` takes 5 ms:
+/// most passes take about 1 ms per 100 KB, where a stall of a few milliseconds can make a linear
+/// pass look 8× slower. A quadratic still under 5 ms at 100 KB gets through, as does anything else
+/// under the per-100 KB budget.
 fn superlinear(a: Duration, b: Duration) -> bool {
-    b > Duration::from_millis(20) && b.as_secs_f64() > 8.0 * a.as_secs_f64()
+    b > Duration::from_millis(5) && b.as_secs_f64() > 8.0 * a.as_secs_f64()
 }
 
 /// Times every stage at `n` and `4n` bytes; returns the shapes that grew superlinearly or blew
@@ -74,9 +74,13 @@ fn check(shapes: &[(String, String, String)], stages: &[Stage], n: usize, per_10
                 worst[k] = (b, format!("{prefix:?} + {unit:?}* + {suffix:?}"));
             }
             if superlinear(a, b) || b > budget {
-                // Retime once, so a scheduling hiccup isn't reported.
-                let a = timed(|| stage(&small)).min(a);
-                let b = timed(|| stage(&big)).min(b);
+                // Retime both, taken in turn, so a slow spell on a shared machine slows both sizes,
+                // not only the one it fell on.
+                let (mut a, mut b) = (a, b);
+                for _ in 0..5 {
+                    a = a.min(timed(|| stage(&small)));
+                    b = b.min(timed(|| stage(&big)));
+                }
                 if superlinear(a, b) || b > budget {
                     slow.push(format!(
                         "{name} on {prefix:?} + {unit:?}* + {suffix:?}: {a:?} at {n} B, {b:?} at {} B",
