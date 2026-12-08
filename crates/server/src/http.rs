@@ -195,7 +195,7 @@ fn is_length_limit(e: &(dyn std::error::Error + 'static)) -> bool {
 }
 
 /// Reads the body, refusing one over the size limit or slower than the body timeout. The refusal
-/// is boxed: a `Response` is too large to return by value in every `Result`.
+/// is boxed to keep the `Result` small (clippy's `result_large_err`).
 async fn read_body<B>(config: &Config, body: B) -> Result<Bytes, Box<Response<Body>>>
 where
     B: hyper::body::Body<Data = Bytes>,
