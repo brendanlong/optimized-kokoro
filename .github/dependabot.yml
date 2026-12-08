@@ -18,8 +18,8 @@ updates:
         applies-to: security-updates
         patterns: ['*']
 
-  # The worker pins torch, triton and transformers to the deployed Kokoro-FastAPI image's versions
-  # (worker/pyproject.toml), so its PRs need a look at speed and numerics before merging.
+  # A torch or triton bump in the worker needs a look at speed and numerics before merging
+  # (worker/bench/job_torch.yaml compares a branch's versions with main's).
   - package-ecosystem: 'uv'
     directory: '/worker'
     schedule:

@@ -1,0 +1,16 @@
+# gpuc submit bench/job_torch.yaml --host local   (from worker/). Untracked input it expects: main's
+# environment in bench/bin/old, e.g. for f in pyproject.toml uv.lock .python-version; do
+#   git show origin/main:worker/$f > bench/bin/old/$f; done
+name: kokoro-worker-torch
+setup: uv sync --frozen
+command: bash bench/job_torch.sh
+python: .venv/bin/python
+gpus: 1
+env:
+  REQUIRE_CUDA: "1"
+  PYTHONUNBUFFERED: "1"
+outputs:
+  - path: results
+priority: 40
+estimated_runtime_min: 150
+max_runtime_min: 360
