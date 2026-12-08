@@ -8,9 +8,11 @@
 #             seed, next to old against old with another seed; Whisper WER (bench/compare_audio.py)
 #   batched   batched against alone, and the NaN scan (bench/check_equivalence.py)
 #   recompile new kernel variants or recompiles after warmup, max batch 1 and 8
-#   ab        cold startup of each worker, then throughput with both up and load alternating
+#   ab        cold startup of each worker, then throughput with both up and load alternating,
+#             with a CPU-contention probe and the GPU's utilization for each run
+#   profile   in-process time per stage and total GPU kernel time, batch 8, twice each, interleaved
 #   memory    peak GPU memory of the longest chunks (bench/chunk_memory.py)
-# STEPS="versions tests correct audio batched recompile ab memory" (default all).
+# STEPS="versions tests correct audio batched recompile ab profile memory" (default all).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 mkdir -p results
@@ -19,7 +21,7 @@ MODELS=${GPUC_DATA_DIR:-$HOME/.cache}/kokoro-worker-models
 if [ ! -f "$MODELS/voices.safetensors" ]; then
     uv run --no-sync python -m kokoro_worker.convert "$MODELS" || exit 1
 fi
-STEPS=${STEPS:-versions tests correct audio batched recompile ab memory}
+STEPS=${STEPS:-versions tests correct audio batched recompile ab profile memory}
 uv sync --frozen -q --project bench/bin/old || exit 1
 declare -A PY=([old]=$PWD/bench/bin/old/.venv/bin/python [new]=$PWD/.venv/bin/python)
 uname -r | tee results/uname.txt
@@ -110,21 +112,38 @@ if [[ " $STEPS " == *" ab "* ]]; then
         start_worker old "$b" || exit 1
         old_pid=$WORKER_PID
         start_worker new "$b" || { kill "$old_pid"; exit 1; }
-        for round in $(seq "${AB_ROUNDS:-3}"); do
+        for round in $(seq "${AB_ROUNDS:-4}"); do
             for v in old new; do
+                # The box's /proc/loadavg is gVisor's own, not the host's, so CPU contention is
+                # measured: seconds for a fixed CPU loop, before the run (about 0.2 s when idle).
+                spin=$("${PY[new]}" -c "import time; t = time.perf_counter(); sum(range(5_000_000)); print(f'{time.perf_counter() - t:.3f}')")
+                nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits -lms 500 > "/tmp/util-$v" &
+                util_pid=$!
                 "${PY[new]}" bench/load.py "/tmp/sock-ab-$v-b$b/worker.sock" "$MODELS/config.json" --concurrency 1 16 64 \
                     --requests 400 --warmup "$([ "$round" = 1 ] && echo 200 || echo 0)" \
                     --json "results/ab-$v-b$b-$round.json" > "results/ab-$v-b$b-$round.log" 2>&1 \
-                    || { echo "b$b $v $round: load failed"; tail -3 "results/ab-$v-b$b-$round.log"; continue; }
+                    || { echo "b$b $v $round: load failed"; tail -3 "results/ab-$v-b$b-$round.log"; kill "$util_pid"; continue; }
+                kill "$util_pid"
+                wait "$util_pid" 2> /dev/null
                 "${PY[new]}" -c "
 import json, sys
 d = json.load(open(sys.argv[1]))
 print(*sys.argv[2:], ' '.join(f\"c{r['concurrency']}: {r['x_realtime']}x p50 {r['latency_ms']['p50']} ms\" for r in d['runs']))
-" "results/ab-$v-b$b-$round.json" "b$b" "$v" "$round" | tee -a results/ab.txt
+" "results/ab-$v-b$b-$round.json" "b$b" "$v" "$round" "$(date +%T)" "cpu-probe ${spin}s" \
+                    "GPU util mean $(awk '{s += $1} END {printf "%.0f", s / NR}' "/tmp/util-$v")%" | tee -a results/ab.txt
             done
         done
         kill "$old_pid" "$WORKER_PID"
         wait
+    done
+fi
+
+if [[ " $STEPS " == *" profile "* ]]; then
+    for v in old new old new; do
+        echo "== in-process profile, $v, batch 8"
+        fresh_cache
+        "${PY[$v]}" bench/profile_batch.py "$MODELS" --batch 8 > "results/profile-$v.txt" 2>&1
+        grep -E "^torch|batches of|Self CUDA time total" "results/profile-$v.txt" | tee -a results/profile.txt
     done
 fi
 
