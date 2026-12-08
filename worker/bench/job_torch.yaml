@@ -12,5 +12,5 @@ env:
 outputs:
   - path: results
 priority: 40
-estimated_runtime_min: 150
+estimated_runtime_min: 200
 max_runtime_min: 360

@@ -115,7 +115,7 @@ if [[ " $STEPS " == *" ab "* ]]; then
         for round in $(seq "${AB_ROUNDS:-4}"); do
             for v in old new; do
                 # The box's /proc/loadavg is gVisor's own, not the host's, so CPU contention is
-                # measured: seconds for a fixed CPU loop, before the run (about 0.2 s when idle).
+                # measured: seconds for a fixed CPU loop, before the run (about 0.05 s when idle).
                 spin=$("${PY[new]}" -c "import time; t = time.perf_counter(); sum(range(5_000_000)); print(f'{time.perf_counter() - t:.3f}')")
                 nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits -lms 500 > "/tmp/util-$v" &
                 util_pid=$!
@@ -130,7 +130,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 print(*sys.argv[2:], ' '.join(f\"c{r['concurrency']}: {r['x_realtime']}x p50 {r['latency_ms']['p50']} ms\" for r in d['runs']))
 " "results/ab-$v-b$b-$round.json" "b$b" "$v" "$round" "$(date +%T)" "cpu-probe ${spin}s" \
-                    "GPU util mean $(awk '{s += $1} END {printf "%.0f", s / NR}' "/tmp/util-$v")%" | tee -a results/ab.txt
+                    "GPU util mean $(awk '{s += $1} END {if (NR) printf "%.0f", s / NR; else printf "n/a"}' "/tmp/util-$v")%" | tee -a results/ab.txt
             done
         done
         kill "$old_pid" "$WORKER_PID"
@@ -139,11 +139,12 @@ print(*sys.argv[2:], ' '.join(f\"c{r['concurrency']}: {r['x_realtime']}x p50 {r[
 fi
 
 if [[ " $STEPS " == *" profile "* ]]; then
-    for v in old new old new; do
-        echo "== in-process profile, $v, batch 8"
+    for run in "old 1" "new 1" "old 2" "new 2"; do
+        read -r v i <<< "$run"
+        echo "== in-process profile, $v, batch 8, pass $i"
         fresh_cache
-        "${PY[$v]}" bench/profile_batch.py "$MODELS" --batch 8 > "results/profile-$v.txt" 2>&1
-        grep -E "^torch|batches of|Self CUDA time total" "results/profile-$v.txt" | tee -a results/profile.txt
+        "${PY[$v]}" bench/profile_batch.py "$MODELS" --batch 8 > "results/profile-$v-$i.txt" 2>&1
+        grep -E "^torch|batches of|Self CUDA time total|Error|Traceback" "results/profile-$v-$i.txt" | tee -a results/profile.txt
     done
 fi
 
