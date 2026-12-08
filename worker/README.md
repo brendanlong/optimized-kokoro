@@ -122,7 +122,7 @@ cuDNN builds an execution plan the first time it sees each convolution shape (ab
 - ConvTranspose1d is one cuBLAS matmul plus overlap-add.
 - The STFT and iSTFT are matmuls with a DFT matrix.
 
-Layer by layer, the Triton conv1d matches cuDNN's repeat time (4.1 ms summed over 12 decoder layers) and costs the same on a fresh length (cuDNN: 31 ms). Nothing in the model builds per-shape plans now: the profile shows no cuDNN convolution or FFT calls, and cuBLAS and the cuDNN LSTMs showed no first-time cost. Torch's own Triton convolution templates can't do this in torch 2.8: they have no conv1d, no dilation and no transposed convolutions. Doing the convolutions as cuBLAS GEMMs (im2col or shift-and-add) was 2-2.6x slower.
+Layer by layer, the Triton conv1d matches cuDNN's repeat time (4.1 ms summed over 12 decoder layers) and costs the same on a fresh length (cuDNN: 31 ms). Nothing in the model builds per-shape plans now: the profile shows no cuDNN convolution or FFT calls, and cuBLAS and the cuDNN LSTMs showed no first-time cost. Torch's own Triton convolution templates couldn't do this in torch 2.8 (not rechecked since): they have no conv1d, no dilation and no transposed convolutions. Doing the convolutions as cuBLAS GEMMs (im2col or shift-and-add) was 2-2.6x slower.
 
 Measured in gVisor (`bench/job_kernels.sh`), against main's worker in the same job:
 - Latency, 200 fresh real chunks each sent twice at batch 1: the first send went from 71 to 30 ms median, the repeat from 33 to 30 ms. Through the HTTP server, time to first byte went from 47 to 29 ms on first sends and from 34 to 29 ms on repeats.

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Iterator
 
 import torch
+import torch._inductor.config
 import torch.nn.functional as F
 from safetensors.torch import load_file
 
@@ -191,6 +192,10 @@ class Synth:
         self._single = {k: eager[k] for k in single}
         self._batched = {k: eager[k] for k in batched}
         if compile:
+            # Since torch 2.8, Inductor also applies its coalescing analysis to dynamic shapes. That
+            # tiles masked.py's per-segment sums in 3D, which made a packed batch of 8 about 50%
+            # slower on a 3060 Ti; off, 2.15 is about 19% slower than 2.8 was (bench/profile_batch.py).
+            torch._inductor.config.triton.coalesce_tiling_analysis = False
             # Separate graphs for batch 1 and batches > 1: within one torch.compile'd function, the
             # dynamic-batch graph's guards also accept batch 1, so batches of one could run on it
             # instead of on the graph specialized for them.
