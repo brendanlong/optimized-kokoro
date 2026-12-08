@@ -109,12 +109,13 @@ if [[ " $STEPS " == *" ab "* ]]; then
         echo "== A/B throughput, max batch $b"
         start_worker old "$b" || exit 1
         old_pid=$WORKER_PID
-        start_worker new "$b" || exit 1
+        start_worker new "$b" || { kill "$old_pid"; exit 1; }
         for round in $(seq "${AB_ROUNDS:-3}"); do
             for v in old new; do
                 "${PY[new]}" bench/load.py "/tmp/sock-ab-$v-b$b/worker.sock" "$MODELS/config.json" --concurrency 1 16 64 \
                     --requests 400 --warmup "$([ "$round" = 1 ] && echo 200 || echo 0)" \
-                    --json "results/ab-$v-b$b-$round.json" > /dev/null 2>&1
+                    --json "results/ab-$v-b$b-$round.json" > "results/ab-$v-b$b-$round.log" 2>&1 \
+                    || { echo "b$b $v $round: load failed"; tail -3 "results/ab-$v-b$b-$round.log"; continue; }
                 "${PY[new]}" -c "
 import json, sys
 d = json.load(open(sys.argv[1]))

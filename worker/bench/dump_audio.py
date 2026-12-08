@@ -39,6 +39,9 @@ def main():
     for i in range(0, len(chunks), args.batch):
         reqs = [Request(ids, synth.style(voice, len(ids)), 100) for _, ids in chunks[i : i + args.batch]]
         results += run(synth, reqs, args.seed)
+    failed = [(r.index, r.error) for r in results if r.pcm is None]
+    if failed:
+        sys.exit(f"failed renders: {failed[:10]}")
     np.savez_compressed(
         args.out,
         texts=np.array([t for t, _ in chunks]),
