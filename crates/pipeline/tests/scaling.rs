@@ -24,12 +24,20 @@ fn time(pipeline: &Pipeline, text: &str) -> Duration {
     start.elapsed()
 }
 
-/// Times `make(n)` and `make(4n)`, growing `n` until the small input takes long enough to measure
-/// and is long enough that both are past the chunk limit, where a sentence is phonemized a second
-/// time to cut it at clauses.
+/// Times `make(n)` and `make(4n)`, growing `n` until the small input is long enough that both are
+/// past the chunk limit, where a sentence is phonemized a second time to cut it at clauses, and
+/// takes 10 ms. Below that, a scheduler stall of a few milliseconds on a shared CI runner can be
+/// most of a measurement. Some inputs also cost a constant factor more per byte past a few KB
+/// (one long word: 2× here between 2 and 4 KB, 3× on CI), and the small input must be past that
+/// step too, or the step looks like superlinear growth.
 fn check(pipeline: &Pipeline, name: &str, make: impl Fn(usize) -> String) -> Option<String> {
+    let fastest = |text: &str| (0..3).map(|_| time(pipeline, text)).min().unwrap();
     let mut n = 16;
-    while (time(pipeline, &make(n)) < Duration::from_millis(3) || make(n).len() < 1500) && n < 1 << 16 {
+    while n < 1 << 16 {
+        let text = make(n);
+        if text.len() >= 1500 && fastest(&text) >= Duration::from_millis(10) {
+            break;
+        }
         n *= 2;
     }
     // The fastest of several runs of each, taken in turn, so a slow spell on a shared machine slows
