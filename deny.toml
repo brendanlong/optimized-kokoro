@@ -25,6 +25,11 @@ ignore = [
     # published 2026-12-07) is inside our 7-day cooldown; remove this entry and
     # `cargo update -p serde_json` on or after 2026-12-14.
     { id = "RUSTSEC-2026-0649", reason = "raw_value feature not enabled; fix in cooldown until 2026-12-14" },
+    # Also serde_json, also fixed by 1.0.157 (same removal date). RUSTSEC-2026-0650 is a stack
+    # overflow through the RawValue token, which only exists with the `raw_value` feature (see
+    # above). RUSTSEC-2026-0659 needs a map with `bool` keys, and no type here has one.
+    { id = "RUSTSEC-2026-0650", reason = "raw_value feature not enabled; fix in cooldown until 2026-12-14" },
+    { id = "RUSTSEC-2026-0659", reason = "no bool-keyed maps are deserialized; fix in cooldown until 2026-12-14" },
 ]
 
 [licenses]
