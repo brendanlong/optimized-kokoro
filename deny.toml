@@ -25,6 +25,11 @@ ignore = [
     # published 2026-12-07) is inside our 7-day cooldown; remove this entry and
     # `cargo update -p serde_json` on or after 2026-12-14.
     { id = "RUSTSEC-2026-0649", reason = "raw_value feature not enabled; fix in cooldown until 2026-12-14" },
+    # Also serde_json, also fixed by 1.0.157 (same removal date). RUSTSEC-2026-0650 is a stack
+    # overflow through the RawValue token, which only exists with the `raw_value` feature (see
+    # above). RUSTSEC-2026-0659 needs a map with `bool` keys, and no type here has one.
+    { id = "RUSTSEC-2026-0650", reason = "raw_value feature not enabled; fix in cooldown until 2026-12-14" },
+    { id = "RUSTSEC-2026-0659", reason = "no bool-keyed maps are deserialized; fix in cooldown until 2026-12-14" },
 ]
 
 [licenses]
@@ -67,7 +72,11 @@ deny = [
     { crate = "kokoro-espeak", wrappers = ["kokoro-pipeline"] },
     { crate = "kokoro-pipeline", wrappers = ["kokoro-server"] },
 ]
-skip = []
+skip = [
+    # serde_derive 1.0.228 still uses syn 2; 1.0.229 (yanked) moved to syn 3. Remove with the
+    # serde_json ignores above, once serde 1.0.230 is past cooldown (2026-12-14).
+    { crate = "syn@2.0.119", reason = "serde 1.0.229 yanked; 1.0.230 in cooldown until 2026-12-14" },
+]
 
 [sources]
 unknown-registry = "deny"
