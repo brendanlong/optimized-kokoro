@@ -5,6 +5,7 @@
 #             uv.lock and .python-version, for a torch upgrade); "." uses this checkout's
 #   OLD_CODE  dir with old's kokoro_worker/ and bench/ (default this checkout), e.g. from
 #             git archive origin/main kokoro_worker bench | tar -x -C bench/bin/main
+#   OLD_VARS, NEW_VARS  environment variables for each side's Python, e.g. OLD_VARS="A=1" NEW_VARS="A=0"
 # Steps:
 #   versions  torch, triton and CUDA in each environment
 #   tests     pytest
@@ -30,6 +31,12 @@ STEPS=${STEPS:-versions tests correct audio batched recompile ab profile memory}
 OLD_ENV=$(cd "${OLD_ENV:-bench/bin/old}" && pwd) || exit 1
 [ "$OLD_ENV" = "$PWD" ] || uv sync --frozen -q --project "$OLD_ENV" || exit 1
 declare -A PY=([old]=$OLD_ENV/.venv/bin/python [new]=$PWD/.venv/bin/python)
+declare -A VARS=([old]=${OLD_VARS:-} [new]=${NEW_VARS:-})
+for v in old new; do  # a wrapper, so every step and the worker get the side's variables
+    printf '#!/bin/sh\nexec env %s %q "$@"\n' "${VARS[$v]}" "${PY[$v]}" > "/tmp/python-$v"
+    chmod +x "/tmp/python-$v"
+    PY[$v]=/tmp/python-$v
+done
 OLD_CODE=$(cd "${OLD_CODE:-.}" && pwd) || exit 1
 declare -A DIR=([old]=$OLD_CODE [new]=$PWD)
 uname -r | tee results/uname.txt
