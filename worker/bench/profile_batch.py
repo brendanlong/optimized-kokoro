@@ -38,6 +38,7 @@ def main():
     ap.add_argument("models")
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--n", type=int, default=40)
+    ap.add_argument("--top", type=int, default=25, help="kernels to list")
     args = ap.parse_args()
 
     synth = Synth(args.models)
@@ -73,7 +74,7 @@ def main():
     with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CUDA]) as prof:
         go()
         torch.cuda.synchronize()
-    print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=25, max_name_column_width=70))
+    print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=args.top, max_name_column_width=70))
 
 
 if __name__ == "__main__":

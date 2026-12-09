@@ -19,7 +19,7 @@ updates:
         patterns: ['*']
 
   # A torch or triton bump in the worker needs a look at speed and numerics before merging
-  # (worker/bench/job_torch.yaml compares a branch's versions with main's).
+  # (worker/bench/job_compare.yaml compares a branch with main).
   - package-ecosystem: 'uv'
     directory: '/worker'
     schedule:

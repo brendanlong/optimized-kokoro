@@ -215,9 +215,11 @@ def warmup(synth, max_batch: int) -> None:
     # Warm every shape even if --max-chunk-seconds would refuse some of these requests.
     cap, synth.max_chunk_samples = synth.max_chunk_samples, 2**32 - 1
     shapes = []
+    # Width 512 (510 ids) equals the text CNN's channel count, and the graphs compiled for other
+    # widths guard against it, so it gets graphs of its own: compile them now, not mid-request.
     if max_batch >= 2:
-        shapes += [[40, 44], [100, 104, 110][:max_batch]]
-    shapes += [[12], [60], [180], [400]]
+        shapes += [[40, 44], [100, 104, 110][:max_batch], [510, 12]]
+    shapes += [[12], [60], [180], [400], [510]]
     try:
         for lengths in shapes:
             reqs = [Request([ids[(i * 7 + n) % len(ids)] for i in range(n)], synth.style(0, n), 100)

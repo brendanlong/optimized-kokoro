@@ -1,0 +1,17 @@
+# gpuc submit bench/job_compare.yaml --host local   (from worker/). Untracked inputs, per bench/job_compare.sh:
+# old's environment (default bench/bin/old: for f in pyproject.toml uv.lock .python-version; do
+#   git show origin/main:worker/$f > bench/bin/old/$f; done) and, for a code change, OLD_ENV=. and
+# OLD_CODE=bench/bin/main (git archive origin/main kokoro_worker bench | tar -x -C bench/bin/main).
+name: kokoro-worker-compare
+setup: uv sync --frozen
+command: bash bench/job_compare.sh
+python: .venv/bin/python
+gpus: 1
+env:
+  REQUIRE_CUDA: "1"
+  PYTHONUNBUFFERED: "1"
+outputs:
+  - path: results
+priority: 40
+estimated_runtime_min: 200
+max_runtime_min: 360

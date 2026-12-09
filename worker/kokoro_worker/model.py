@@ -193,9 +193,8 @@ class Synth:
         self._batched = {k: eager[k] for k in batched}
         if compile:
             # After torch 2.8 (by 2.13), Inductor's coalescing analysis also runs on dynamic shapes. It
-            # tiles masked.py's per-segment sums in 3D, which made a packed batch of 8 about 50%
-            # slower on a 3060 Ti. With it off, 2.15 takes about 20% more GPU time than 2.8 did
-            # (bench/profile_batch.py; issue #109).
+            # tiles masked.py's per-frame sums in 3D: on, a packed batch of 8 takes about 30% longer
+            # on a 3060 Ti (bench/profile_batch.py; issue #109).
             torch._inductor.config.triton.coalesce_tiling_analysis = False
             # Separate graphs for batch 1 and batches > 1: within one torch.compile'd function, the
             # dynamic-batch graph's guards also accept batch 1, so batches of one could run on it
