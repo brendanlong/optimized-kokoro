@@ -216,7 +216,9 @@ def warmup(synth, max_batch: int) -> None:
     cap, synth.max_chunk_samples = synth.max_chunk_samples, 2**32 - 1
     shapes = []
     if max_batch >= 2:
-        shapes += [[40, 44], [100, 104, 110][:max_batch]]
+        # Width 512 (510 ids) equals the text CNN's channel count, and the batched graph compiled
+        # for other widths guards against it, so it gets a graph of its own.
+        shapes += [[40, 44], [100, 104, 110][:max_batch], [510, 12]]
     shapes += [[12], [60], [180], [400]]
     try:
         for lengths in shapes:

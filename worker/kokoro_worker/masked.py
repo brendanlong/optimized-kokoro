@@ -64,6 +64,8 @@ class Packing:
             # at rate "h" its first sample is the sentence's extra one.
             "seg_end": (starts + lengths + 1).to(**dev),
             "frame_seg": torch.where(real | first_gap, seg, n).to(**dev),
+            # [P, n]: 1 where a frame is its segment's (as frame_seg says), so a matmul sums per segment.
+            "seg_onehot": F.one_hot(torch.where(real | first_gap, seg, n), n + 1)[:, :n].float().to(**dev),
             "real": real.to(**dev),
             "first_gap": first_gap.to(**dev),
             "count_base": lengths.float().to(**dev),
@@ -94,20 +96,29 @@ class Packing:
 
 
 def _segment_sum(pk, key, x):
-    """x [1, C, W] (zero outside segments) -> [1, C, n] sums per segment."""
+    """x [1, C, W] (zero outside segments, float32) -> [1, C, n] sums per segment.
+
+    A matmul with the one-hot segment matrix: other segments add exact zeros, so a segment's sum
+    doesn't depend on its neighbours, and its result is a buffer of its own. (With gathers from a
+    prefix sum, newer Inductor (torch 2.15) recomputes them for every sample that reads the
+    statistics, which made packed rows slower; see issue #109.) Autocast stays off: in fp16 the
+    sums of squares overflow."""
     r = RATES[key][0]
     p = pk["frame_seg"].shape[0]
     per_frame = x[..., : r * p].reshape(x.shape[0], x.shape[1], p, r).sum(-1)
-    # In float64, so the rounding of a segment's sum doesn't depend on the segments before it.
-    cs = F.pad(per_frame.double().cumsum(-1), (1, 0))
-    return (cs[..., pk["seg_end"]] - cs[..., pk["seg_start"]]).to(x.dtype)
+    with torch.autocast(x.device.type, enabled=False):
+        return per_frame @ pk["seg_onehot"].to(per_frame.dtype)
 
 
 def _expand(pk, key, v):
     """[1, C, n] per segment -> [1, C, W] per position: per frame, then broadcast over the frame's
-    samples (a gather per frame, not per sample). Gap values are whatever; callers mask them."""
+    samples. Gap values are whatever; callers mask them.
+
+    Per frame by a matmul with the one-hot segment matrix (exact: one term is nonzero), so the
+    per-frame values are a buffer the per-sample consumers read directly, not a gather each."""
     r, extra = RATES[key]
-    per_frame = F.pad(v, (0, 1))[..., pk["frame_seg"]]  # [1, C, P]
+    with torch.autocast(v.device.type, enabled=False):
+        per_frame = v @ pk["seg_onehot"].T.to(v.dtype)  # [1, C, P]
     out = per_frame[..., None].expand(*per_frame.shape, r).reshape(v.shape[0], v.shape[1], -1)
     return F.pad(out, (0, extra)) if extra else out
 

@@ -1,6 +1,11 @@
 #!/bin/bash
-# gpuc job: this checkout's torch against main's (OLD, a copy of main's pyproject.toml, uv.lock and
-# .python-version in bench/bin/old), same worker code, in the gpuc box (a gVisor sandbox with the GPU):
+# gpuc job (bench/job_compare.yaml): this checkout ("new") against "old", in the gpuc box (a gVisor sandbox with the GPU). Old is
+# another environment, another worker's code, or both:
+#   OLD_ENV   uv project dir for old's environment (default bench/bin/old, e.g. main's pyproject.toml,
+#             uv.lock and .python-version, for a torch upgrade); "." uses this checkout's
+#   OLD_CODE  dir with old's kokoro_worker/ and bench/ (default this checkout), e.g. from
+#             git archive origin/main kokoro_worker bench | tar -x -C bench/bin/main
+# Steps:
 #   versions  torch, triton and CUDA in each environment
 #   tests     pytest
 #   correct   the Triton conv1d against F.conv1d (bench/kernels_correct.py)
@@ -22,8 +27,10 @@ if [ ! -f "$MODELS/voices.safetensors" ]; then
     uv run --no-sync python -m kokoro_worker.convert "$MODELS" || exit 1
 fi
 STEPS=${STEPS:-versions tests correct audio batched recompile ab profile memory}
-uv sync --frozen -q --project bench/bin/old || exit 1
-declare -A PY=([old]=$PWD/bench/bin/old/.venv/bin/python [new]=$PWD/.venv/bin/python)
+OLD_ENV=$(cd "${OLD_ENV:-bench/bin/old}" && pwd) || exit 1
+[ "$OLD_ENV" = "$PWD" ] || uv sync --frozen -q --project "$OLD_ENV" || exit 1
+declare -A PY=([old]=$OLD_ENV/.venv/bin/python [new]=$PWD/.venv/bin/python)
+declare -A DIR=([old]=$(cd "${OLD_CODE:-.}" && pwd) [new]=$PWD)
 uname -r | tee results/uname.txt
 nvidia-smi --query-gpu=name,driver_version,memory.used,utilization.gpu --format=csv | tee results/gpu.txt
 echo "host load: $(cat /proc/loadavg)"
@@ -48,7 +55,7 @@ if [[ " $STEPS " == *" correct "* ]]; then
     for v in old new; do
         echo "== conv1d correctness, $v"
         fresh_cache
-        "${PY[$v]}" bench/kernels_correct.py "$MODELS" 2>&1 | grep -E "^(BAD|worst|noncontig|[0-9]+ distinct)|Error" \
+        "${PY[$v]}" "${DIR[$v]}/bench/kernels_correct.py" "$MODELS" 2>&1 | grep -E "^(BAD|worst|noncontig|[0-9]+ distinct)|Error" \
             | tee "results/correct-$v.txt"
     done
 fi
@@ -59,11 +66,11 @@ if [[ " $STEPS " == *" audio "* ]]; then
             read -r v seed <<< "$run"
             echo "== render $v, seed $seed, batch $b"
             fresh_cache
-            "${PY[$v]}" bench/dump_audio.py "$MODELS" "/tmp/audio-$v-s$seed-b$b.npz" --seed "$seed" --batch "$b" 2>&1 \
+            "${PY[$v]}" "${DIR[$v]}/bench/dump_audio.py" "$MODELS" "/tmp/audio-$v-s$seed-b$b.npz" --seed "$seed" --batch "$b" 2>&1 \
                 | grep -E "^torch|Error|Traceback"
         done
         echo "== compare, batch $b"
-        "${PY[new]}" bench/compare_audio.py "/tmp/audio-old-s2-b$b.npz" "/tmp/audio-old-s3-b$b.npz" \
+        "${PY[new]}" "${DIR[new]}/bench/compare_audio.py" "/tmp/audio-old-s2-b$b.npz" "/tmp/audio-old-s3-b$b.npz" \
             "/tmp/audio-new-s2-b$b.npz" --whisper "$([ "$b" = 1 ] && echo 200 || echo 0)" 2>&1 \
             | grep -E "^(against|  |Whisper)|Error" | tee "results/audio-b$b.txt"
     done
@@ -73,7 +80,7 @@ if [[ " $STEPS " == *" batched "* ]]; then
     for v in old new; do
         echo "== batched vs alone, NaN scan, $v"
         fresh_cache
-        "${PY[$v]}" bench/check_equivalence.py "$MODELS" --device cuda --half --compile --n 16 --nan-lengths 300 2>&1 \
+        "${PY[$v]}" "${DIR[$v]}/bench/check_equivalence.py" "$MODELS" --device cuda --half --compile --n 16 --nan-lengths 300 2>&1 \
             | grep -E "^(B=|vs|non|NaN|nan)|Error" | tee "results/batched-$v.txt"
     done
 fi
@@ -83,7 +90,7 @@ if [[ " $STEPS " == *" recompile "* ]]; then
         for b in 1 8; do
             echo "== recompiles, $v, max batch $b"
             fresh_cache
-            "${PY[$v]}" bench/recompile.py "$MODELS" "$b" 300 2>&1 \
+            "${PY[$v]}" "${DIR[$v]}/bench/recompile.py" "$MODELS" "$b" 300 2>&1 \
                 | grep -E "^(warmup|after|req|n=|final|peak|aligned|misaligned|errors)|Error" | tee "results/recompile-$v-$b.txt"
         done
     done
@@ -95,8 +102,8 @@ start_worker() {  # version max_batch -> sets WORKER_PID; logs to results/ab-$1-
     mkdir -p "/tmp/sock-$label"
     local before t0=$SECONDS
     before=$(gpu_used)
-    TRITON_CACHE_DIR=/tmp/kc-$label/triton TORCHINDUCTOR_CACHE_DIR=/tmp/kc-$label/inductor \
-        "${PY[$1]}" -m kokoro_worker.server --socket "/tmp/sock-$label/worker.sock" --models "$MODELS" --max-batch "$2" \
+    (cd "${DIR[$1]}" && TRITON_CACHE_DIR=/tmp/kc-$label/triton TORCHINDUCTOR_CACHE_DIR=/tmp/kc-$label/inductor \
+        exec "${PY[$1]}" -m kokoro_worker.server --socket "/tmp/sock-$label/worker.sock" --models "$MODELS" --max-batch "$2") \
         > "results/$label.worker.log" 2>&1 &
     WORKER_PID=$!
     until grep -q "listening on" "results/$label.worker.log"; do
@@ -119,7 +126,7 @@ if [[ " $STEPS " == *" ab "* ]]; then
                 spin=$("${PY[new]}" -c "import time; t = time.perf_counter(); sum(range(5_000_000)); print(f'{time.perf_counter() - t:.3f}')")
                 nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits -lms 500 > "/tmp/util-$v" &
                 util_pid=$!
-                "${PY[new]}" bench/load.py "/tmp/sock-ab-$v-b$b/worker.sock" "$MODELS/config.json" --concurrency 1 16 64 \
+                "${PY[new]}" "${DIR[new]}/bench/load.py" "/tmp/sock-ab-$v-b$b/worker.sock" "$MODELS/config.json" --concurrency 1 16 64 \
                     --requests 400 --warmup "$([ "$round" = 1 ] && echo 200 || echo 0)" \
                     --json "results/ab-$v-b$b-$round.json" > "results/ab-$v-b$b-$round.log" 2>&1 \
                     || { echo "b$b $v $round: load failed"; tail -3 "results/ab-$v-b$b-$round.log"; kill "$util_pid"; continue; }
@@ -143,7 +150,7 @@ if [[ " $STEPS " == *" profile "* ]]; then
         read -r v i <<< "$run"
         echo "== in-process profile, $v, batch 8, pass $i"
         fresh_cache
-        "${PY[$v]}" bench/profile_batch.py "$MODELS" --batch 8 > "results/profile-$v-$i.txt" 2>&1
+        "${PY[$v]}" "${DIR[$v]}/bench/profile_batch.py" "$MODELS" --batch 8 > "results/profile-$v-$i.txt" 2>&1
         grep -E "^torch|batches of|Self CUDA time total|Error|Traceback" "results/profile-$v-$i.txt" | tee -a results/profile.txt
     done
 fi
@@ -152,7 +159,7 @@ if [[ " $STEPS " == *" memory "* ]]; then
     for v in old new; do
         echo "== chunk memory, $v"
         fresh_cache
-        "${PY[$v]}" bench/chunk_memory.py "$MODELS" 1 800 2400 4800 2>&1 | grep -E "^rows|Error" | tee "results/memory-$v.txt"
+        "${PY[$v]}" "${DIR[$v]}/bench/chunk_memory.py" "$MODELS" 1 800 2400 4800 2>&1 | grep -E "^rows|Error" | tee "results/memory-$v.txt"
     done
 fi
 echo "host load: $(cat /proc/loadavg)"
