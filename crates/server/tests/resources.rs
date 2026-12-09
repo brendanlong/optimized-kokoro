@@ -93,7 +93,10 @@ async fn audio_held_for_clients_that_dont_read_stays_under_the_bound() {
 async fn cancelled_requests_hold_their_slots_until_acknowledged() {
     let server = start(
         |c| {
-            one_stream(c);
+            // Room for the next request whether or not the cancelled one's permits are back yet:
+            // what holds it here must be the worker's slots.
+            c.max_concurrent_requests = 2;
+            c.max_streams_per_key = 2;
             c.worker_slots = Some(3);
         },
         Arc::new(StubPipeline),
@@ -234,8 +237,20 @@ async fn disconnecting_before_the_first_audio_cancels_the_work() {
     drop(first);
     assert_eq!(worker.next().await, Event::Frame(FrontFrame::Cancel { slot }));
     worker.send(worker_side::failed(slot, FailCode::Cancelled));
-    let client = tokio::spawn(speak(server.addr, pcm("Second.")));
-    let (id, _, _, _, ids) = worker.synthesize().await;
+    // The cancelled request's permits come back once its phonemizing thread next runs, which under
+    // load can be after the worker has seen the cancellation: until then the answer is 429.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (client, (id, _, _, _, ids)) = loop {
+        let mut client = tokio::spawn(speak(server.addr, pcm("Second.")));
+        tokio::select! {
+            synthesize = worker.synthesize() => break (client, synthesize),
+            response = &mut client => {
+                assert_eq!(response.unwrap().status(), 429);
+                assert!(Instant::now() < deadline, "permits never came back");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    };
     worker.send(respond(id, &ids));
     assert_eq!(client.await.unwrap().status(), 200);
 }
