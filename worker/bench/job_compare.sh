@@ -30,7 +30,8 @@ STEPS=${STEPS:-versions tests correct audio batched recompile ab profile memory}
 OLD_ENV=$(cd "${OLD_ENV:-bench/bin/old}" && pwd) || exit 1
 [ "$OLD_ENV" = "$PWD" ] || uv sync --frozen -q --project "$OLD_ENV" || exit 1
 declare -A PY=([old]=$OLD_ENV/.venv/bin/python [new]=$PWD/.venv/bin/python)
-declare -A DIR=([old]=$(cd "${OLD_CODE:-.}" && pwd) [new]=$PWD)
+OLD_CODE=$(cd "${OLD_CODE:-.}" && pwd) || exit 1
+declare -A DIR=([old]=$OLD_CODE [new]=$PWD)
 uname -r | tee results/uname.txt
 nvidia-smi --query-gpu=name,driver_version,memory.used,utilization.gpu --format=csv | tee results/gpu.txt
 echo "host load: $(cat /proc/loadavg)"

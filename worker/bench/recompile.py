@@ -1,4 +1,4 @@
-"""After the server's warmup, random requests (batch 1..MAX_BATCH, lengths 1..510, speeds 25..400):
+"""After the server's warmup, requests of the longest length, then random requests (batch 1..MAX_BATCH, lengths 1..510, speeds 25..400):
 reports any new Triton conv1d variant, autotune entry or dynamo recompile, and the slowest calls.
 
     uv run python bench/recompile.py MODELS MAX_BATCH N [SEED]
@@ -21,12 +21,16 @@ v0, a0 = variants(), len(K._conv1d_kernel.cache)
 print("after warmup: triton variants", v0, "autotune entries", a0, "dynamo", dict(du.counters["stats"]), flush=True)
 ids = sorted(synth.vocab_ids)
 random.seed(int(sys.argv[4]) if len(sys.argv) > 4 else 0)
+# The longest requests first: width 512 (510 ids) is the text CNN's channel count, which the graphs
+# for other widths guard against, and random lengths rarely hit it.
+edges = [[510], [510, 30], [30, 510, 510]]
+edges = [e[:max_batch] for e in edges]
 times = []
 for i in range(n):
-    b = random.randint(1, max_batch)
+    b = len(edges[i]) if i < len(edges) else random.randint(1, max_batch)
     reqs = []
-    for _ in range(b):
-        L = random.choice([random.randint(1, 30), random.randint(1, 510)])
+    for k in range(b):
+        L = edges[i][k] if i < len(edges) else random.choice([random.randint(1, 30), random.randint(1, 510)])
         reqs.append(Request([random.choice(ids) for _ in range(L)], synth.style(random.randrange(len(synth.voice_names)), L),
                             random.choice([25, 50, 77, 100, 100, 100, 133, 400])))
     before = variants()

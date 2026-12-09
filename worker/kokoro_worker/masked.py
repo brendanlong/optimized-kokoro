@@ -99,7 +99,8 @@ def _segment_sum(pk, key, x):
     """x [1, C, W] (zero outside segments, float32) -> [1, C, n] sums per segment.
 
     A matmul with the one-hot segment matrix: other segments add exact zeros, so a segment's sum
-    doesn't depend on its neighbours, and its result is a buffer of its own. (With gathers from a
+    has fp32 rounding of its own, whatever comes before it in the row, and its result is a buffer
+    of its own. (With gathers from a
     prefix sum, newer Inductor (torch 2.15) recomputes them for every sample that reads the
     statistics, which made packed rows slower; see issue #109.) Autocast stays off: in fp16 the
     sums of squares overflow."""
