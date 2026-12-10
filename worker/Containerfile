@@ -40,8 +40,8 @@ WORKDIR /app
 # run.sh overrides this with the calling user's uid and deploy/compose.yaml with 65534 (nobody), so
 # nothing may depend on it.
 USER worker
-# The root filesystem is read-only at run time; compile caches go to a tmpfs at /tmp. Triton fuses
-# multiplies and adds unless TRITON_DEFAULT_FP_FUSION=0, which is its default from 3.10 (README).
+# The root filesystem is read-only at run time; compile caches go to a tmpfs at /tmp.
+# TRITON_DEFAULT_FP_FUSION=0 silences Triton 3.9's warning about its 3.10 default (README, Kernels).
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

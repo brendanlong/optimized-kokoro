@@ -5,13 +5,15 @@
 #             uv.lock and .python-version, for a torch upgrade); "." uses this checkout's
 #   OLD_CODE  dir with old's kokoro_worker/ and bench/ (default this checkout), e.g. from
 #             git archive origin/main kokoro_worker bench | tar -x -C bench/bin/main
-#   OLD_VARS, NEW_VARS  environment variables for each side's Python, e.g. OLD_VARS="A=1" NEW_VARS="A=0"
+#   OLD_VARS, NEW_VARS  environment variables for each side's Python, e.g. OLD_VARS="A=1" NEW_VARS="A=0";
+#             /bin/sh reads them, so quote values with spaces. They override job_compare.yaml's env.
 # Steps:
 #   versions  torch, triton and CUDA in each environment
 #   tests     pytest
 #   correct   the Triton conv1d against F.conv1d (bench/kernels_correct.py)
 #   audio     every English corpus chunk, fp16 compiled, at batch 1 and 8: new against old with the same
-#             seed, next to old against old with another seed; Whisper WER (bench/compare_audio.py)
+#             seed, next to old against old with another seed and old again with the same seed;
+#             Whisper WER (bench/compare_audio.py)
 #   batched   batched against alone, and the NaN scan (bench/check_equivalence.py)
 #   recompile new kernel variants or recompiles after warmup, max batch 1 and 8
 #   ab        cold startup of each worker, then throughput with both up and load alternating,
@@ -70,16 +72,18 @@ fi
 
 if [[ " $STEPS " == *" audio "* ]]; then
     for b in 1 8; do
-        for run in "old 2" "old 3" "new 2"; do
-            read -r v seed <<< "$run"
-            echo "== render $v, seed $seed, batch $b"
+        # old-again: old's seed 2 rendered again from a fresh cache, so autotuning picks anew: what
+        # differs between two runs of the same thing.
+        for run in "old 2 old" "old 3 old" "old 2 old-again" "new 2 new"; do
+            read -r v seed name <<< "$run"
+            echo "== render $name, seed $seed, batch $b"
             fresh_cache
-            "${PY[$v]}" "${DIR[$v]}/bench/dump_audio.py" "$MODELS" "/tmp/audio-$v-s$seed-b$b.npz" --seed "$seed" --batch "$b" 2>&1 \
+            "${PY[$v]}" "${DIR[$v]}/bench/dump_audio.py" "$MODELS" "/tmp/audio-$name-s$seed-b$b.npz" --seed "$seed" --batch "$b" 2>&1 \
                 | grep -E "^torch|Error|Traceback"
         done
         echo "== compare, batch $b"
         "${PY[new]}" "${DIR[new]}/bench/compare_audio.py" "/tmp/audio-old-s2-b$b.npz" "/tmp/audio-old-s3-b$b.npz" \
-            "/tmp/audio-new-s2-b$b.npz" --whisper "$([ "$b" = 1 ] && echo 200 || echo 0)" 2>&1 \
+            "/tmp/audio-old-again-s2-b$b.npz" "/tmp/audio-new-s2-b$b.npz" --whisper "$([ "$b" = 1 ] && echo 200 || echo 0)" 2>&1 \
             | grep -E "^(against|  |Whisper)|Error" | tee "results/audio-b$b.txt"
     done
 fi
