@@ -40,7 +40,8 @@ WORKDIR /app
 # run.sh overrides this with the calling user's uid and deploy/compose.yaml with 65534 (nobody), so
 # nothing may depend on it.
 USER worker
-# The root filesystem is read-only at run time; compile caches go to a tmpfs at /tmp.
+# The root filesystem is read-only at run time; compile caches go to a tmpfs at /tmp. Triton fuses
+# multiplies and adds unless TRITON_DEFAULT_FP_FUSION=0, which is its default from 3.10 (README).
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -48,5 +49,6 @@ ENV PATH=/app/.venv/bin:$PATH \
     TRITON_CACHE_DIR=/tmp/triton \
     TORCHINDUCTOR_CACHE_DIR=/tmp/inductor \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-    CUDA_MODULE_LOADING=LAZY
+    CUDA_MODULE_LOADING=LAZY \
+    TRITON_DEFAULT_FP_FUSION=0
 ENTRYPOINT ["python", "-m", "kokoro_worker.server", "--socket", "/run/kokoro/worker.sock", "--models", "/models"]

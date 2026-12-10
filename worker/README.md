@@ -122,6 +122,8 @@ cuDNN builds an execution plan the first time it sees each convolution shape (ab
 - ConvTranspose1d is one cuBLAS matmul plus overlap-add.
 - The STFT and iSTFT are matmuls with a DFT matrix.
 
+The image sets `TRITON_DEFAULT_FP_FUSION=0`, so Triton doesn't fuse multiplies and adds into FMAs unless a kernel asks. That's Triton's default from 3.10; 3.9 fuses and warns. Measured against fusion on (2026-12-10, `bench/job_compare.sh` with `OLD_VARS`/`NEW_VARS`, torch 2.15, triton 3.9): no throughput cost (237-239x against 233-235x at `--max-batch 8`, 16 and 64 streams; the same at batch 1), the same conv1d accuracy, and over the 650-chunk corpus identical durations at batch 8 (spectrogram correlation 1.000 mean, 0.999 min), 23 of 57,731 durations a frame different at batch 1, and identical Whisper transcripts.
+
 Layer by layer, the Triton conv1d matches cuDNN's repeat time (4.1 ms summed over 12 decoder layers) and costs the same on a fresh length (cuDNN: 31 ms). Nothing in the model builds per-shape plans now: the profile shows no cuDNN convolution or FFT calls, and cuBLAS and the cuDNN LSTMs showed no first-time cost. Torch's own Triton convolution templates couldn't do this in torch 2.8 (not rechecked since): they have no conv1d, no dilation and no transposed convolutions. Doing the convolutions as cuBLAS GEMMs (im2col or shift-and-add) was 2-2.6x slower.
 
 Measured in gVisor (`bench/job_kernels.sh`), against main's worker in the same job:
