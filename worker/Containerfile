@@ -41,6 +41,7 @@ WORKDIR /app
 # nothing may depend on it.
 USER worker
 # The root filesystem is read-only at run time; compile caches go to a tmpfs at /tmp.
+# TRITON_DEFAULT_FP_FUSION=0 silences Triton 3.9's warning about its 3.10 default (README, Kernels).
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -48,5 +49,6 @@ ENV PATH=/app/.venv/bin:$PATH \
     TRITON_CACHE_DIR=/tmp/triton \
     TORCHINDUCTOR_CACHE_DIR=/tmp/inductor \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-    CUDA_MODULE_LOADING=LAZY
+    CUDA_MODULE_LOADING=LAZY \
+    TRITON_DEFAULT_FP_FUSION=0
 ENTRYPOINT ["python", "-m", "kokoro_worker.server", "--socket", "/run/kokoro/worker.sock", "--models", "/models"]

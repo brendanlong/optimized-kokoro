@@ -10,6 +10,7 @@ gpus: 1
 env:
   REQUIRE_CUDA: "1"
   PYTHONUNBUFFERED: "1"
+  TRITON_DEFAULT_FP_FUSION: "0"  # as the worker image sets it
 outputs:
   - path: results
 priority: 40
