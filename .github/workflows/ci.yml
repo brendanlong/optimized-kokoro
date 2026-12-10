@@ -128,7 +128,7 @@ jobs:
           persist-credentials: false
       # The cache keeps only what uv built itself (prune-cache): torch's CUDA wheels come from the
       # PyTorch index each run, which is about as fast as restoring them.
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.4"
           enable-cache: true
@@ -156,7 +156,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.28.6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       # setup-node's pnpm cache always saves, so the store is cached by hand (saved from main only).
