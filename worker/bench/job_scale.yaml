@@ -2,7 +2,7 @@
 # The README's H100 numbers came from this, except the mixed and profile steps, which ran as a second
 # job with STEPS="scale" SCALE_ARGS="--steps mixed profile --profile-batches 1 8 64 256".
 name: kokoro-batch-scale
-setup: uvx uv@0.11.4 sync --frozen
+setup: uvx uv@0.13.13 sync --frozen
 command: bash bench/job_scale.sh
 python: .venv/bin/python
 gpus: 1
